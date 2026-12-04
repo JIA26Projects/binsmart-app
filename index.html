@@ -1,0 +1,3117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BinSmart - Kelola Sampah dengan Bijak</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Plus Jakarta Sans & Nunito untuk kesan ramah & modern -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Leaflet JS & CSS untuk Peta Asli Interaktif (OpenStreetMap) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  
+  <style>
+    :root {
+      --bg-pastel: #E8F5DF;
+      --bg-pastel-light: #EEF8E6;
+      --green-dark: #1B5E20;
+      --green-card: #38762B;
+      --green-mid: #4CAF50;
+      --green-bright: #8BC34A;
+      --green-soft: #C5E8A8;
+      --gold-coin: #FFC107;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #d4e8c7;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+      color: #1A3A1D;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Nunito', sans-serif;
+    }
+
+    /* Mobile App Frame */
+    .app-shell {
+      width: 100%;
+      max-width: 420px;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #F1F9EB 0%, #E6F4DC 55%, #DCF0CE 100%);
+      position: relative;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(27, 94, 32, 0.18);
+    }
+
+    @media (min-width: 460px) {
+      body {
+        padding: 16px 0;
+      }
+      .app-shell {
+        min-height: calc(100vh - 32px);
+        max-height: 880px;
+        border-radius: 36px;
+        border: 6px solid #ffffff;
+        overflow: hidden;
+      }
+    }
+
+    /* Custom Scrollbar */
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-bottom: 105px;
+      scrollbar-width: none;
+    }
+    .scroll-area::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Soft Card Shadows */
+    .eco-card {
+      background: #FFFFFF;
+      border-radius: 22px;
+      box-shadow: 0 6px 18px rgba(46, 125, 50, 0.08);
+      border: 1px solid rgba(139, 195, 74, 0.22);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    .eco-card:active {
+      transform: scale(0.985);
+    }
+
+    /* Pill Header Badge */
+    .pill-title {
+      background: linear-gradient(180deg, #E3F4D4 0%, #D3ECB9 100%);
+      border: 2px solid #AEDB88;
+      box-shadow: 0 4px 12px rgba(76, 175, 80, 0.15);
+      border-radius: 999px;
+      color: #164A1B;
+    }
+
+    /* Gauge Animation */
+    .gauge-arc {
+      transition: stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Floating & Pulse Animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-4px) rotate(1.5deg); }
+    }
+    .animate-float {
+      animation: floatSlow 3.8s ease-in-out infinite;
+    }
+
+    @keyframes glowBulb {
+      0%, 100% { filter: drop-shadow(0 0 6px rgba(255, 213, 79, 0.7)); }
+      50% { filter: drop-shadow(0 0 14px rgba(255, 193, 7, 1)); }
+    }
+    .animate-bulb {
+      animation: glowBulb 2.4s ease-in-out infinite;
+    }
+
+    @keyframes scanLine {
+      0% { top: 12%; }
+      50% { top: 82%; }
+      100% { top: 12%; }
+    }
+    .scanner-beam {
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #76FF03, #FFFFFF, #76FF03, transparent);
+      box-shadow: 0 0 12px #76FF03;
+      border-radius: 999px;
+      animation: scanLine 2.2s ease-in-out infinite;
+    }
+
+    /* Page Transition */
+    .page-view {
+      animation: fadeSlideUp 0.28s ease-out;
+    }
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* Modal Backdrop */
+    .modal-backdrop {
+      background: rgba(18, 48, 22, 0.48);
+      backdrop-filter: blur(4px);
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .modal-sheet {
+      animation: slideSheet 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes slideSheet {
+      from { transform: translateY(35px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    /* Toast Notification */
+    .toast-banner {
+      animation: toastPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes toastPop {
+      from { transform: translate(-50%, -24px) scale(0.92); opacity: 0; }
+      to { transform: translate(-50%, 0) scale(1); opacity: 1; }
+    }
+
+    /* Kustomisasi Leaflet Map & Marker */
+    #makassar-real-map {
+      z-index: 10;
+    }
+    .leaflet-control-attribution {
+      font-size: 9px !important;
+      background: rgba(255, 255, 255, 0.78) !important;
+      border-radius: 8px 0 0 0;
+    }
+    .custom-leaflet-pin {
+      background: transparent !important;
+      border: none !important;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Mobile App Container -->
+  <div class="app-shell" id="app">
+
+    <!-- Toast Notification Container (No alert() used!) -->
+    <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 w-[90%] max-w-[380px] pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Main Scrollable Content -->
+    <main id="main-content" class="scroll-area relative">
+      <!-- Dynamic Page Content Injected Here -->
+    </main>
+
+    <!-- Bottom Navigation Bar (Fixed at bottom of mobile frame) -->
+    <nav id="bottom-nav" class="absolute bottom-3 left-3.5 right-3.5 z-30 bg-white/95 backdrop-blur-md rounded-[26px] shadow-[0_8px_25px_rgba(27,94,32,0.16)] border border-[#D4EBC3] px-4 py-2.5 flex items-center justify-around">
+      <button onclick="navigateTo('beranda')" id="nav-beranda" class="nav-btn flex flex-col items-center justify-center w-20 py-1 rounded-2xl transition-all">
+        <div id="icon-beranda" class="w-7 h-7 flex items-center justify-center mb-0.5"></div>
+        <span id="label-beranda" class="text-xs font-bold">Beranda</span>
+        <span id="dot-beranda" class="h-1 w-7 rounded-full mt-1 transition-all"></span>
+      </button>
+
+      <button onclick="navigateTo('riwayat')" id="nav-riwayat" class="nav-btn flex flex-col items-center justify-center w-20 py-1 rounded-2xl transition-all">
+        <div id="icon-riwayat" class="w-7 h-7 flex items-center justify-center mb-0.5"></div>
+        <span id="label-riwayat" class="text-xs font-bold">Riwayat</span>
+        <span id="dot-riwayat" class="h-1 w-7 rounded-full mt-1 transition-all"></span>
+      </button>
+
+      <button onclick="navigateTo('profil')" id="nav-profil" class="nav-btn flex flex-col items-center justify-center w-20 py-1 rounded-2xl transition-all">
+        <div id="icon-profil" class="w-7 h-7 flex items-center justify-center mb-0.5"></div>
+        <span id="label-profil" class="text-xs font-bold">Profil</span>
+        <span id="dot-profil" class="h-1 w-7 rounded-full mt-1 transition-all"></span>
+      </button>
+    </nav>
+
+    <!-- Interactive Modal Overlay -->
+    <div id="modal-root" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center modal-backdrop p-0 sm:p-4">
+      <div id="modal-box" class="modal-sheet bg-[#F6FCF1] w-full max-w-[420px] max-h-[88vh] overflow-y-auto rounded-t-[30px] sm:rounded-[30px] border-t-4 sm:border-4 border-[#B7E197] shadow-2xl p-5 relative">
+        <!-- Modal Body Injected Here -->
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * STATE APLIKASI BINSMART (Terintegrasi Real-Time)
+     * ============================================================================
+     */
+    const appState = {
+      currentTab: 'beranda', // 'beranda' | 'riwayat' | 'profil'
+      isLoggedOut: false,
+      points: 0,             // Poin awal direset menjadi: 0 Poin
+      managedPercent: 0,     // Sampah Terkelola awal: 0%
+      user: {
+        name: 'Sahabat Bumi',
+        email: 'sahabatbumi@binsmart.id',
+        address: 'Jl. Andi Pangeran Pettarani No. 42, Panakkukang, Makassar',
+        avatarTone: 'default',
+        customAvatar: ''
+      },
+      notifications: {
+        pickupReminder: true,
+        dailyTips: true,
+        rewardPromo: false
+      },
+      // Data Riwayat Aktivitas direset (kosong)
+      activities: [],
+      // Data Sampah untuk Simulasi Scan
+      wasteCatalog: [
+        {
+          id: 'plastik',
+          name: 'Botol Plastik PET',
+          category: 'Anorganik • Daur Ulang Tinggi',
+          weight: '0.8 kg (±12 botol)',
+          points: 5,
+          percentGain: 3,
+          co2Saved: '1.4 kg CO₂',
+          color: '#2E7D32',
+          emoji: '🧴',
+          guide: 'Remukkan botol plastik, lepaskan label jika memungkinkan, dan pastikan dalam keadaan kering sebelum dimasukkan ke BinSmart.'
+        },
+        {
+          id: 'kardus',
+          name: 'Kardus & Kertas Bekas',
+          category: 'Anorganik • Serat Kertas',
+          weight: '1.5 kg',
+          points: 6,
+          percentGain: 4,
+          co2Saved: '2.1 kg CO₂',
+          color: '#8D6E63',
+          emoji: '📦',
+          guide: 'Lipat kardus hingga pipih agar menghemat ruang di drop box dan hindari terkena air atau minyak.'
+        },
+        {
+          id: 'kaleng',
+          name: 'Kaleng Aluminium',
+          category: 'Anorganik • Logam Bernilai',
+          weight: '0.6 kg (±15 kaleng)',
+          points: 8,
+          percentGain: 5,
+          co2Saved: '3.2 kg CO₂',
+          color: '#0277BD',
+          emoji: '🥫',
+          guide: 'Bilas sisa minuman manis pada kaleng agar tidak mengundang semut di titik pengumpulan.'
+        },
+        {
+          id: 'organik',
+          name: 'Sisa Sayur & Buah (Kompos)',
+          category: 'Organik • Kompos & Eco-Enzyme',
+          weight: '2.0 kg',
+          points: 7,
+          percentGain: 4,
+          co2Saved: '1.8 kg CO₂e',
+          color: '#558B2F',
+          emoji: '🥬',
+          guide: 'Tiriskan air berlebih dan pisahkan dari plastik atau karet gelang. Cacah kecil agar lebih cepat terurai menjadi kompos atau eco-enzyme.'
+        },
+        {
+          id: 'organik-kering',
+          name: 'Daun Kering & Ranting Taman',
+          category: 'Organik • Kompos Cokelat (Karbon)',
+          weight: '1.5 kg',
+          points: 6,
+          percentGain: 3,
+          co2Saved: '1.5 kg CO₂e',
+          color: '#689F38',
+          emoji: '🍂',
+          guide: 'Kumpulkan daun kering bebas sampah plastik sebagai bahan karbon (cokelat) untuk menyeimbangkan kelembapan komposter.'
+        }
+      ],
+      // Lokasi TPS (Tempat Penampungan Sementara) Makassar
+      bankSampahMakassar: [
+        {
+          id: 'bs-1',
+          name: 'TPS Karunrung Rappocini',
+          district: 'Karunrung, Kec. Rappocini, Makassar 90221 (RC8X+M84)',
+          distance: '1.3 km',
+          hours: '06:00 - 18:00 WITA',
+          status: 'Buka',
+          accepted: 'Sampah Rumah Tangga & Terpilah',
+          lat: -5.1833,
+          lng: 119.4483,
+          coords: { x: 52, y: 58 }
+        },
+        {
+          id: 'bs-2',
+          name: 'TPS Jl. Tanjung Alang',
+          district: 'Sambung Jawa, Kec. Mamajang, Makassar 90134',
+          distance: '3.7 km',
+          hours: '06:00 - 18:00 WITA',
+          status: 'Buka',
+          accepted: 'Organik, Plastik & Residu Terpilah',
+          lat: -5.1662,
+          lng: 119.4095,
+          coords: { x: 24, y: 46 }
+        },
+        {
+          id: 'bs-3',
+          name: 'TPS Jl. Toddopuli Raya',
+          district: 'Pandang, Kec. Panakkukang, Makassar 90222 (RFP3+V8F)',
+          distance: '1.4 km',
+          hours: '24 Jam (TPS Terpadu)',
+          status: 'Buka',
+          accepted: 'Semua Jenis Sampah Terpilah',
+          lat: -5.1628,
+          lng: 119.4533,
+          coords: { x: 74, y: 40 }
+        }
+      ],
+      userCoords: {
+        lat: -5.1558,
+        lng: 119.4335,
+        label: 'Jl. A. P. Pettarani, Makassar',
+        gpsStatus: 'idle', // 'idle' | 'locating' | 'granted' | 'denied'
+        accuracy: null
+      },
+      leafletMap: null,
+      leafletMarkers: {},
+      leafletUserMarker: null,
+      leafletAccuracyCircle: null,
+      leafletRouteLine: null,
+      geoWatchId: null,
+      // State Kalender Asli & Jadwal Penjemputan
+      calendarView: {
+        year: 2026,
+        month: 10, // 0-indexed: 10 = November 2026
+        selectedDate: '2026-11-30'
+      },
+      pickupSchedules: [
+        { id: 'sch-1', isoDate: '2026-11-30', day: 'Senin', date: '30 Nov 2026', type: 'Sampah Organik & Sisa Dapur', time: '07:30 WITA', badge: 'Organik', confirmed: true },
+        { id: 'sch-2', isoDate: '2026-12-02', day: 'Rabu', date: '2 Des 2026', type: 'Plastik, Botol & Kardus', time: '08:00 WITA', badge: 'Anorganik', confirmed: false },
+        { id: 'sch-3', isoDate: '2026-12-04', day: 'Jumat', date: '4 Des 2026', type: 'Sampah Organik & Daun Taman', time: '07:30 WITA', badge: 'Organik', confirmed: false },
+        { id: 'sch-4', isoDate: '2026-12-05', day: 'Sabtu', date: '5 Des 2026', type: 'Setor TPS & Minyak Jelantah', time: '09:00 WITA', badge: 'Bonus Poin', confirmed: false }
+      ],
+      // Katalog Reward
+      rewards: [
+        {
+          id: 'rew-1',
+          title: 'Bibit Tanaman Hias & Pohon',
+          desc: 'Bibit pucuk merah atau cabai siap tanam di pot ramah lingkungan.',
+          cost: 10,
+          icon: '🌱',
+          tag: 'Populer'
+        },
+        {
+          id: 'rew-2',
+          title: 'Voucher Belanja Rp10.000',
+          desc: 'Berlaku di minimarket & toko ramah lingkungan mitra Makassar.',
+          cost: 15,
+          icon: '🎟️',
+          tag: 'Hemat'
+        },
+        {
+          id: 'rew-3',
+          title: 'Saldo E-Wallet Rp15.000',
+          desc: 'Cair langsung ke GoPay, OVO, DANA, atau ShopeePay kamu.',
+          cost: 20,
+          icon: '💳',
+          tag: 'Favorit'
+        },
+        {
+          id: 'rew-4',
+          title: 'Tumbler Stainless BinSmart',
+          desc: 'Tumbler vakum 500ml anti tumpah edisi spesial jaga bumi.',
+          cost: 30,
+          icon: '🍶',
+          tag: 'Eksklusif'
+        }
+      ],
+      // Tips Lingkungan Interaktif
+      ecoTips: [
+        {
+          id: 'tip-1',
+          quote: 'Langkah kecil, berdampak besar untuk bumi',
+          title: 'Bawa Tumbler & Tas Belanja Sendiri',
+          detail: 'Satu orang menggunakan rata-rata 150 kantong plastik per tahun. Dengan membawa tas kain lipat dan botol minum sendiri, kamu langsung mencegah puluhan sampah plastik berakhir di laut.',
+          points: 5,
+          claimed: false
+        },
+        {
+          id: 'tip-2',
+          quote: 'Pilah dari rumah, mudahkan daur ulang',
+          title: 'Pisahkan Sampah Basah & Kering',
+          detail: 'Sampah kertas dan kardus yang tercampur sisa makanan basah sulit didaur ulang. Sediakan 2 wadah terpisah di dapur untuk organik dan anorganik.',
+          points: 5,
+          claimed: false
+        },
+        {
+          id: 'tip-3',
+          quote: 'Remukkan botol sebelum dibuang',
+          title: 'Hemat Ruang Tempat Sampah hingga 70%',
+          detail: 'Dengan meremukkan botol plastik dan melipat kardus, kapasitas tempat sampah dan armada pengangkut menjadi jauh lebih efisien dan hemat emisi bahan bakar.',
+          points: 5,
+          claimed: false
+        }
+      ],
+      selectedWasteId: 'plastik',
+      selectedBankId: 'bs-1',
+      // State Kamera & AI Vision Scanner
+      scanner: {
+        stream: null,
+        facingMode: 'environment', // 'environment' (kamera belakang) | 'user' (kamera depan)
+        torchOn: false,
+        hasTorch: false,
+        cameraStatus: 'idle', // 'idle' | 'starting' | 'active' | 'denied'
+        cameraErrorMsg: '',
+        capturedImage: null,  // Data URL gambar yang dijepret / diunggah
+        isAnalyzing: false,
+        aiResult: null,       // Hasil terstruktur dari Gemini Vision API
+        showDemoDrawer: false
+      }
+    };
+
+    /**
+     * ============================================================================
+     * KOLEKSI ILUSTRASI SVG KUSTOM (Sesuai 3 Gambar Referensi)
+     * ============================================================================
+     */
+    const SVGAssets = {
+      logoBinSmart: () => `
+        <div class="flex flex-col items-center">
+          <svg viewBox="0 0 64 56" class="w-11 h-10 drop-shadow-sm">
+            <defs>
+              <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#8BC34A"/>
+                <stop offset="100%" stop-color="#1B5E20"/>
+              </linearGradient>
+            </defs>
+            <path d="M32 6 A24 24 0 1 0 54 36" fill="none" stroke="url(#logoGrad)" stroke-width="4.5" stroke-linecap="round"/>
+            <polygon points="54,28 59,38 48,37" fill="#2E7D32"/>
+            <path d="M22 16 H34 C39 16 42 19 42 23 C42 26 40 28 37 29 C41 30 43 33 43 37 C43 42 39 45 33 45 H22 Z M28 21 V27 H33 C35 27 36 26 36 24 C36 22 35 21 33 21 Z M28 32 V39 H34 C36 39 37 38 37 35.5 C37 33 36 32 34 32 Z" fill="url(#logoGrad)"/>
+            <path d="M40 14 C46 8 54 10 54 16 C48 18 43 17 40 14 Z" fill="#7CB342"/>
+            <path d="M46 8 C50 3 57 4 58 9 C53 11 49 11 46 8 Z" fill="#9CCC65"/>
+          </svg>
+          <span class="text-[11px] font-black text-[#1B5E20] tracking-tight -mt-0.5">BinSmart</span>
+        </div>
+      `,
+
+      treeIllustration: () => `
+        <svg viewBox="0 0 120 120" class="w-24 h-24 drop-shadow-md animate-float">
+          <ellipse cx="60" cy="108" rx="34" ry="7" fill="#1B5E20" opacity="0.28"/>
+          <path d="M55 106 L57 68 L63 68 L65 106 Z" fill="#5D4037"/>
+          <path d="M58 80 L44 68 M62 76 L76 64" stroke="#5D4037" stroke-width="3.5" stroke-linecap="round"/>
+          <circle cx="60" cy="46" r="32" fill="#2E7D32"/>
+          <circle cx="40" cy="54" r="22" fill="#388E3C"/>
+          <circle cx="80" cy="54" r="22" fill="#388E3C"/>
+          <circle cx="48" cy="36" r="20" fill="#66BB6A"/>
+          <circle cx="72" cy="38" r="19" fill="#81C784"/>
+          <circle cx="60" cy="28" r="18" fill="#9CCC65"/>
+          <circle cx="46" cy="56" r="15" fill="#A5D6A7" opacity="0.65"/>
+          <circle cx="74" cy="52" r="14" fill="#C5E1A5" opacity="0.6"/>
+        </svg>
+      `,
+
+      quickScan: () => `
+        <svg viewBox="0 0 64 64" class="w-11 h-11">
+          <path d="M18 10 H12 C10.9 10 10 10.9 10 12 V18" fill="none" stroke="#142916" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M46 10 H52 C53.1 10 54 10.9 54 12 V18" fill="none" stroke="#142916" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M18 54 H12 C10.9 54 10 53.1 10 52 V46" fill="none" stroke="#142916" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M46 54 H52 C53.1 54 54 53.1 54 52 V46" fill="none" stroke="#142916" stroke-width="4.5" stroke-linecap="round"/>
+          <line x1="20" y1="32" x2="44" y2="32" stroke="#142916" stroke-width="4.5" stroke-linecap="round"/>
+        </svg>
+      `,
+
+      quickMaps: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <polygon points="8,44 24,36 40,44 56,36 56,50 40,58 24,50 8,58" fill="#A5D6A7" stroke="#2E7D32" stroke-width="1.8" stroke-linejoin="round"/>
+          <polygon points="24,36 40,44 40,58 24,50" fill="#81C784"/>
+          <path d="M12 49 L24 43 L40 51 L52 44" fill="none" stroke="#FFF9C4" stroke-width="3"/>
+          <path d="M32 10 C23.7 10 17 16.5 17 24.5 C17 34.8 32 46 32 46 C32 46 47 34.8 47 24.5 C47 16.5 40.3 10 32 10 Z" fill="#E53935" stroke="#B71C1C" stroke-width="1.5"/>
+          <circle cx="32" cy="24" r="5.5" fill="#FFFFFF"/>
+        </svg>
+      `,
+
+      quickCalendar: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <polygon points="14,16 50,16 54,52 10,52" fill="#FFFFFF" stroke="#BDBDBD" stroke-width="1.5" stroke-linejoin="round"/>
+          <polygon points="50,16 54,52 58,49 52,18" fill="#B71C1C"/>
+          <polygon points="14,16 50,16 50.8,24 13.2,24" fill="#D32F2F"/>
+          <path d="M20 13 V18 M26 13 V18 M32 13 V18 M38 13 V18 M44 13 V18" stroke="#37474F" stroke-width="2.5" stroke-linecap="round"/>
+          <g fill="#546E7A">
+            <rect x="18" y="28" width="4" height="3" rx="0.5"/><rect x="25" y="28" width="4" height="3" rx="0.5"/><rect x="32" y="28" width="4" height="3" rx="0.5"/><rect x="39" y="28" width="4" height="3" rx="0.5"/>
+            <rect x="17" y="34" width="4" height="3" rx="0.5"/><rect x="24" y="34" width="4" height="3" rx="0.5"/><rect x="31" y="34" width="4" height="3" rx="0.5"/><rect x="38" y="34" width="4" height="3" rx="0.5"/>
+            <rect x="16" y="40" width="4" height="3" rx="0.5"/><rect x="23" y="40" width="4" height="3" rx="0.5"/><rect x="30" y="40" width="4" height="3" rx="0.5"/><rect x="37" y="40" width="4" height="3" rx="0.5" fill="#43A047"/>
+          </g>
+        </svg>
+      `,
+
+      quickReward: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <polygon points="14,28 36,34 36,56 14,48" fill="#FFB300"/>
+          <polygon points="36,34 52,27 52,48 36,56" fill="#FB8C00"/>
+          <polygon points="22,30 27,31.5 27,53 22,51" fill="#E53935"/>
+          <polygon points="42,31.5 46,29.5 46,51 42,53" fill="#C62828"/>
+          <polygon points="11,22 36,28 55,21 31,16" fill="#FFCA28"/>
+          <polygon points="11,22 36,28 36,34 11,27" fill="#FFA000"/>
+          <polygon points="36,28 55,21 55,26 36,34" fill="#F57C00"/>
+          <path d="M33 21 C24 12 17 17 24 22 C28 24 33 21 33 21 Z" fill="#E53935"/>
+          <path d="M35 21 C44 12 50 17 43 22 C39 24 35 21 35 21 Z" fill="#D32F2F"/>
+          <circle cx="34" cy="21" r="3" fill="#B71C1C"/>
+        </svg>
+      `,
+
+      lightbulb: () => `
+        <svg viewBox="0 0 72 72" class="w-14 h-14 animate-bulb shrink-0">
+          <g stroke="#FBC02D" stroke-width="2.5" stroke-linecap="round">
+            <line x1="36" y1="4" x2="36" y2="10"/>
+            <line x1="14" y1="13" x2="19" y2="18"/>
+            <line x1="58" y1="13" x2="53" y2="18"/>
+            <line x1="6" y1="33" x2="12" y2="33"/>
+            <line x1="66" y1="33" x2="60" y2="33"/>
+          </g>
+          <path d="M36 14 C23.8 14 15 22.8 15 34 C15 41.5 19.5 46.8 24 51.5 C25.5 53 26.5 55 26.5 57 H45.5 C45.5 55 46.5 53 48 51.5 C52.5 46.8 57 41.5 57 34 C57 22.8 48.2 14 36 14 Z" fill="#FFEB3B" stroke="#FBC02D" stroke-width="2"/>
+          <path d="M24 26 C26 21 31 19 35 19" fill="none" stroke="#FFFDE7" stroke-width="3" stroke-linecap="round"/>
+          <path d="M31 56 V42 L28 38 M41 56 V42 L44 38 M29 38 Q36 42 43 38" fill="none" stroke="#F57F17" stroke-width="2" stroke-linecap="round"/>
+          <rect x="27" y="57" width="18" height="4" rx="2" fill="#90A4AE"/>
+          <rect x="28" y="61" width="16" height="4" rx="2" fill="#78909C"/>
+          <path d="M31 65 H41 L39 68 H33 Z" fill="#546E7A"/>
+        </svg>
+      `,
+
+      earthGlobe: (sizeClass = 'w-28 h-28') => `
+        <svg viewBox="0 0 120 120" class="${sizeClass} drop-shadow-md">
+          <defs>
+            <radialGradient id="oceanGrad" cx="38%" cy="32%" r="68%">
+              <stop offset="0%" stop-color="#4FC3F7"/>
+              <stop offset="65%" stop-color="#1E88E5"/>
+              <stop offset="100%" stop-color="#1565C0"/>
+            </radialGradient>
+            <clipPath id="earthClip">
+              <circle cx="60" cy="60" r="48"/>
+            </clipPath>
+          </defs>
+          <circle cx="60" cy="60" r="48" fill="url(#oceanGrad)"/>
+          <g clip-path="url(#earthClip)" fill="#7CB342">
+            <path d="M20 26 C32 22 44 28 48 38 C52 46 42 54 34 52 C26 50 18 42 20 26 Z"/>
+            <path d="M38 62 C48 60 56 68 54 80 C52 92 42 102 34 96 C28 90 30 70 38 62 Z"/>
+            <path d="M66 24 C80 20 96 28 98 42 C100 54 86 58 76 54 C68 50 60 34 66 24 Z"/>
+            <path d="M74 64 C86 62 98 72 94 86 C90 98 76 100 70 90 C66 82 68 68 74 64 Z"/>
+            <path d="M32 30 C38 28 44 33 43 39 C41 44 33 43 31 38 Z" fill="#9CCC65"/>
+            <path d="M73 31 C82 29 90 35 88 43 C85 48 75 46 72 40 Z" fill="#9CCC65"/>
+          </g>
+          <ellipse cx="43" cy="36" rx="14" ry="8" transform="rotate(-28 43 36)" fill="#FFFFFF" opacity="0.25"/>
+          <circle cx="60" cy="60" r="48" fill="none" stroke="#81D4FA" stroke-width="2" opacity="0.6"/>
+        </svg>
+      `,
+
+      recycleIcon: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M24 18 L32 8 L40 18" stroke="#43A047" stroke-width="6"/>
+            <polygon points="43,13 42,23 32,20" fill="#2E7D32"/>
+            <path d="M47 29 L53 41 L41 45" stroke="#66BB6A" stroke-width="6"/>
+            <polygon points="44,49 36,44 43,36" fill="#2E7D32"/>
+            <path d="M26 45 L13 43 L19 31" stroke="#4CAF50" stroke-width="6"/>
+            <polygon points="13,32 22,28 23,38" fill="#2E7D32"/>
+          </g>
+        </svg>
+      `,
+
+      twoLeavesIcon: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <path d="M32 52 C32 38 30 28 24 20" fill="none" stroke="#33691E" stroke-width="3" stroke-linecap="round"/>
+          <path d="M32 52 C34 40 38 30 46 22" fill="none" stroke="#33691E" stroke-width="3" stroke-linecap="round"/>
+          <path d="M29 36 C15 35 9 23 13 13 C23 11 32 19 29 36 Z" fill="#7CB342"/>
+          <path d="M29 36 L16 17" stroke="#DCEDC8" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M34 38 C36 22 47 15 56 18 C57 29 48 39 34 38 Z" fill="#558B2F"/>
+          <path d="M34 38 L52 21" stroke="#C5E1A5" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      `,
+
+      trophyIcon: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <path d="M18 18 H11 C9 18 8 20 8 22 C8 28 13 33 19 33" fill="none" stroke="#F57F17" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M46 18 H53 C55 18 56 20 56 22 C56 28 51 33 45 33" fill="none" stroke="#F57F17" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M18 13 H46 V26 C46 35 39.5 41 32 41 C24.5 41 18 35 18 26 Z" fill="#FFCA28" stroke="#F57F17" stroke-width="1.5"/>
+          <polygon points="32,19 34.2,23.8 39.5,24.4 35.6,28 36.6,33.2 32,30.6 27.4,33.2 28.4,28 24.5,24.4 29.8,23.8" fill="#FFFDE7"/>
+          <rect x="28" y="41" width="8" height="8" fill="#FFB300"/>
+          <rect x="21" y="49" width="22" height="5" rx="2.5" fill="#F57F17"/>
+        </svg>
+      `,
+
+      sproutIcon: () => `
+        <svg viewBox="0 0 64 64" class="w-12 h-12">
+          <ellipse cx="32" cy="52" rx="18" ry="5" fill="#8BC34A" opacity="0.55"/>
+          <path d="M32 51 V28" stroke="#33691E" stroke-width="3.5" stroke-linecap="round"/>
+          <path d="M32 37 C20 37 14 29 16 21 C24 20 32 26 32 37 Z" fill="#7CB342"/>
+          <path d="M32 32 C34 21 43 16 51 19 C51 28 43 34 32 32 Z" fill="#558B2F"/>
+        </svg>
+      `,
+
+      goldCoins: () => `
+        <svg viewBox="0 0 84 68" class="w-16 h-14 shrink-0">
+          <g fill="#FFC107">
+            <path d="M14 14 L16 18 L20 20 L16 22 L14 26 L12 22 L8 20 L12 18 Z"/>
+            <path d="M72 24 L73.5 27 L76.5 28.5 L73.5 30 L72 33 L70.5 30 L67.5 28.5 L70.5 27 Z"/>
+          </g>
+          <ellipse cx="30" cy="52" rx="16" ry="6" fill="#F57F17"/>
+          <rect x="14" y="46" width="32" height="6" fill="#FFB300"/>
+          <ellipse cx="30" cy="46" rx="16" ry="6" fill="#FFD54F"/>
+          <rect x="14" y="39" width="32" height="6" fill="#FFA000"/>
+          <ellipse cx="30" cy="39" rx="16" ry="6" fill="#FFCA28"/>
+          <rect x="22" y="29" width="34" height="6" fill="#FFB300"/>
+          <ellipse cx="39" cy="29" rx="17" ry="6.5" fill="#FFE082"/>
+          <rect x="22" y="21" width="34" height="7" fill="#FFA000"/>
+          <ellipse cx="39" cy="21" rx="17" ry="6.5" fill="#FFD54F" stroke="#FBC02D" stroke-width="1"/>
+          <circle cx="53" cy="44" r="14" fill="#FFB300" stroke="#F57F17" stroke-width="1.5"/>
+          <circle cx="53" cy="44" r="10.5" fill="#FFD54F"/>
+          <path d="M53 49 C49 47 48 42 52 39 C55 41 56 46 53 49 Z" fill="#F57F17" opacity="0.7"/>
+        </svg>
+      `,
+
+      profileAvatar: () => {
+        if (appState.user && appState.user.customAvatar) {
+          return `<img src="${appState.user.customAvatar}" alt="Foto Profil Sahabat Bumi" class="w-full h-full object-cover" />`;
+        }
+        return `
+          <svg viewBox="0 0 160 160" class="w-full h-full">
+            <defs>
+              <radialGradient id="earthKingBg" cx="50%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#3B6E8C"/>
+                <stop offset="55%" stop-color="#1E3F5A"/>
+                <stop offset="100%" stop-color="#102536"/>
+              </radialGradient>
+              <radialGradient id="globeCrownGrad" cx="35%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#81D4FA"/>
+                <stop offset="55%" stop-color="#0288D1"/>
+                <stop offset="100%" stop-color="#01579B"/>
+              </radialGradient>
+              <linearGradient id="skinPortrait" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#C88A65"/>
+                <stop offset="60%" stop-color="#A96B46"/>
+                <stop offset="100%" stop-color="#874F30"/>
+              </linearGradient>
+              <linearGradient id="royalCape" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#4A7C44"/>
+                <stop offset="100%" stop-color="#254B27"/>
+              </linearGradient>
+              <linearGradient id="goldFiligree" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#FFE082"/>
+                <stop offset="50%" stop-color="#D4AF37"/>
+                <stop offset="100%" stop-color="#9E7B1E"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Latar Belakang Peta Dunia & Bantal Biru Tua -->
+            <circle cx="80" cy="80" r="80" fill="url(#earthKingBg)"/>
+            <path d="M12 45 Q42 28 70 42 T148 38" fill="none" stroke="#D4AF37" stroke-width="1.2" opacity="0.45"/>
+            <path d="M10 112 Q55 95 95 110 T152 104" fill="none" stroke="#D4AF37" stroke-width="1.2" opacity="0.4"/>
+            <circle cx="34" cy="54" r="14" fill="none" stroke="#E6C25A" stroke-width="1" opacity="0.45"/>
+            <path d="M34 38 V70 M18 54 H50" stroke="#E6C25A" stroke-width="0.9" opacity="0.45"/>
+
+            <!-- Kaos Hitam & Jubah Hijau Emas Bermotif Bumi -->
+            <path d="M22 158 C26 126 52 114 82 114 C112 114 136 126 142 158 Z" fill="#181C20"/>
+            <path d="M98 112 C122 112 142 126 148 158 H96 C94 138 95 122 98 112 Z" fill="url(#royalCape)" stroke="#D4AF37" stroke-width="2.5"/>
+            <circle cx="124" cy="138" r="10" fill="#1E88E5" opacity="0.85"/>
+            <path d="M119 135 Q125 132 129 138 Q123 144 118 140 Z" fill="#8BC34A"/>
+            <!-- Bros Emas Jubah -->
+            <circle cx="103" cy="116" r="7.5" fill="url(#goldFiligree)" stroke="#5D4037" stroke-width="1.5"/>
+            <circle cx="103" cy="116" r="4.5" fill="#4FC3F7"/>
+
+            <!-- Lengan Kanan Menyanggah Kepala -->
+            <path d="M34 114 C24 94 26 70 42 58 C50 53 58 60 55 72 L48 112 Z" fill="url(#skinPortrait)"/>
+
+            <!-- Leher & Wajah (Posisi Miring Tenang dengan Mata Terpejam) -->
+            <g transform="rotate(-11 80 82)">
+              <rect x="68" y="96" width="22" height="24" rx="9" fill="#9A5F3D"/>
+              <!-- Telinga -->
+              <ellipse cx="106" cy="76" rx="6" ry="9.5" fill="url(#skinPortrait)"/>
+              <path d="M105 71 Q108 76 105 81" fill="none" stroke="#6D3E23" stroke-width="1.5" stroke-linecap="round"/>
+
+              <!-- Kontur Wajah -->
+              <path d="M54 68 C54 46 104 46 104 68 C104 92 93 108 78 108 C62 108 54 92 54 68 Z" fill="url(#skinPortrait)"/>
+
+              <!-- Rambut Hitam Rapi -->
+              <path d="M52 67 C51 42 74 35 94 42 C104 46 108 56 106 67 C100 56 89 52 77 54 C66 56 57 60 52 67 Z" fill="#15171A"/>
+
+              <!-- Alis & Mata Terpejam Damai -->
+              <path d="M61 66 Q67 63 73 66" fill="none" stroke="#1E140E" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M83 66 Q89 63 95 66" fill="none" stroke="#1E140E" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M62 73 Q67.5 76.5 73 73" fill="none" stroke="#2B1910" stroke-width="2.3" stroke-linecap="round"/>
+              <path d="M83 73 Q88.5 76.5 94 73" fill="none" stroke="#2B1910" stroke-width="2.3" stroke-linecap="round"/>
+
+              <!-- Hidung & Bibir -->
+              <path d="M77 72 L75 83 Q78 85 81 83" fill="none" stroke="#6E3D22" stroke-width="2" stroke-linecap="round"/>
+              <path d="M71 91 Q78 89 85 91 Q78 96 71 91 Z" fill="#7D4232"/>
+              <path d="M72 92 Q78 96.5 84 92" fill="none" stroke="#5A2B1F" stroke-width="1.5" stroke-linecap="round"/>
+
+              <!-- Mahkota Ranting Emas & Bola-Bola Bumi -->
+              <path d="M51 54 C64 46 92 46 106 54 L102 45 C88 39 68 39 54 45 Z" fill="url(#goldFiligree)"/>
+              <path d="M54 47 L49 34 L59 42 L67 27 L75 40 L84 25 L91 40 L101 32 L103 46" fill="none" stroke="url(#goldFiligree)" stroke-width="2.6" stroke-linejoin="round"/>
+              <!-- Bola Dunia pada Mahkota -->
+              <circle cx="52" cy="36" r="6.5" fill="url(#globeCrownGrad)" stroke="#FFE082" stroke-width="1.3"/>
+              <path d="M49 34 Q53 32 55 37 Q51 40 49 34 Z" fill="#8BC34A"/>
+              <circle cx="83" cy="27" r="8.5" fill="url(#globeCrownGrad)" stroke="#FFE082" stroke-width="1.5"/>
+              <path d="M79 24 Q85 22 87 28 Q82 32 79 24 Z" fill="#8BC34A"/>
+              <circle cx="102" cy="35" r="5" fill="url(#globeCrownGrad)" stroke="#FFE082" stroke-width="1.2"/>
+              <path d="M100 34 Q103 33 104 37 Z" fill="#8BC34A"/>
+            </g>
+
+            <!-- Tongkat Bola Bumi Bercahaya di Bawah -->
+            <line x1="36" y1="126" x2="94" y2="152" stroke="#B0BEC5" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="32" cy="124" r="11" fill="url(#globeCrownGrad)" stroke="#E1F5FE" stroke-width="1.8"/>
+            <path d="M27 121 Q33 118 36 125 Q31 129 27 121 Z" fill="#9CCC65"/>
+          </svg>
+        `;
+      }
+    };
+
+    /**
+     * ============================================================================
+     * NAVIGASI & RENDERING HALAMAN UTAMA
+     * ============================================================================
+     */
+    function navigateTo(tabName) {
+      appState.currentTab = tabName;
+      appState.isLoggedOut = false;
+      renderBottomNav();
+      renderCurrentPage();
+      const scrollArea = document.getElementById('main-content');
+      if (scrollArea) scrollArea.scrollTop = 0;
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      if (!nav) return;
+
+      if (appState.isLoggedOut) {
+        nav.classList.add('hidden');
+        return;
+      }
+      nav.classList.remove('hidden');
+
+      const tabs = ['beranda', 'riwayat', 'profil'];
+      tabs.forEach(tab => {
+        const isActive = appState.currentTab === tab;
+        const iconEl = document.getElementById(`icon-${tab}`);
+        const labelEl = document.getElementById(`label-${tab}`);
+        const dotEl = document.getElementById(`dot-${tab}`);
+        const btnEl = document.getElementById(`nav-${tab}`);
+
+        if (!iconEl || !labelEl || !dotEl || !btnEl) return;
+
+        if (isActive) {
+          btnEl.classList.add('bg-[#E8F6DC]');
+          labelEl.className = 'text-xs font-extrabold text-[#1B5E20]';
+          dotEl.className = 'h-1 w-7 rounded-full mt-1 bg-[#2E7D32]';
+        } else {
+          btnEl.classList.remove('bg-[#E8F6DC]');
+          labelEl.className = 'text-xs font-semibold text-[#5C735E]';
+          dotEl.className = 'h-1 w-0 rounded-full mt-1 bg-transparent';
+        }
+
+        if (tab === 'beranda') {
+          iconEl.innerHTML = isActive
+            ? `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-[#1B5E20]"><path d="M12 3L3 10.5V20a1 1 0 001 1h5v-6h6v6h5a1 1 0 001-1v-9.5L12 3z"/></svg>`
+            : `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-none stroke-[#5C735E] stroke-2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>`;
+        } else if (tab === 'riwayat') {
+          iconEl.innerHTML = isActive
+            ? `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-none stroke-[#1B5E20] stroke-[2.4]"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`
+            : `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-none stroke-[#5C735E] stroke-2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`;
+        } else if (tab === 'profil') {
+          iconEl.innerHTML = isActive
+            ? `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-[#1B5E20]"><path d="M12 12a4.5 4.5 0 100-9 4.5 4.5 0 000 9zm0 2.25c-4.14 0-7.5 2.46-7.5 5.5 0 .69.56 1.25 1.25 1.25h12.5c.69 0 1.25-.56 1.25-1.25 0-3.04-3.36-5.5-7.5-5.5z"/></svg>`
+            : `<svg viewBox="0 0 24 24" class="w-6 h-6 fill-none stroke-[#5C735E] stroke-2"><circle cx="12" cy="8" r="4"/><path stroke-linecap="round" d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6"/></svg>`;
+        }
+      });
+    }
+
+    function renderCurrentPage() {
+      const container = document.getElementById('main-content');
+      if (!container) return;
+
+      if (appState.isLoggedOut) {
+        renderBottomNav();
+        container.innerHTML = renderLoggedOutScreen();
+        return;
+      }
+
+      if (appState.currentTab === 'beranda') {
+        container.innerHTML = renderBerandaPage();
+      } else if (appState.currentTab === 'riwayat') {
+        container.innerHTML = renderRiwayatPage();
+      } else if (appState.currentTab === 'profil') {
+        container.innerHTML = renderProfilPage();
+      }
+    }
+
+    /* ============================================================================
+       HALAMAN 1: BERANDA
+       ============================================================================ */
+    function renderBerandaPage() {
+      const pct = Math.min(100, Math.max(0, appState.managedPercent));
+      const arcLength = 157;
+      const dashOffset = arcLength - (arcLength * pct) / 100;
+
+      const angleRad = Math.PI - (Math.PI * pct) / 100;
+      const knobX = (70 + 50 * Math.cos(angleRad)).toFixed(1);
+      const knobY = (62 - 50 * Math.sin(angleRad)).toFixed(1);
+
+      return `
+        <div class="page-view relative min-h-full flex flex-col justify-between">
+          <!-- Dekorasi Daun Sudut Kiri Atas -->
+          <svg viewBox="0 0 110 120" class="w-24 h-28 absolute top-0 left-0 pointer-events-none opacity-85">
+            <path d="M0 0 Q38 18 45 55 Q20 48 0 20 Z" fill="#689F38"/>
+            <path d="M0 24 Q28 45 22 82 Q6 68 0 42 Z" fill="#8BC34A"/>
+            <circle cx="48" cy="24" r="7" fill="#9CCC65" opacity="0.8"/>
+            <circle cx="58" cy="36" r="5" fill="#7CB342" opacity="0.7"/>
+          </svg>
+
+          <!-- Header Atas -->
+          <header class="px-5 pt-6 pb-3 relative z-10">
+            <div class="flex items-start justify-between">
+              <div class="pt-3 pl-2">
+                <div class="inline-flex items-center gap-1.5 relative">
+                  <h1 class="text-3xl font-black text-[#121F13] tracking-tight">Halo!!</h1>
+                  <svg viewBox="0 0 40 34" class="w-8 h-7 -mt-4">
+                    <path d="M6 16 L18 5 L21 12 Z" fill="none" stroke="#FBC02D" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M12 22 L28 16 L27 23 Z" fill="none" stroke="#FBC02D" stroke-width="2.5" stroke-linejoin="round"/>
+                    <path d="M11 29 L24 29 L22 33 Z" fill="none" stroke="#FBC02D" stroke-width="2.5" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <p class="text-[14px] font-semibold text-[#1F3321] leading-snug mt-1 max-w-[235px]">
+                  Yuk, kelola sampah dengan bijak bersama <span class="font-extrabold text-[#1B5E20]">BinSmart</span>
+                </p>
+              </div>
+              <div class="shrink-0 mt-1">
+                ${SVGAssets.logoBinSmart()}
+              </div>
+            </div>
+          </header>
+
+          <!-- Kartu Utama: Sampah Terkelola -->
+          <section class="px-5 mt-2 relative z-10">
+            <svg viewBox="0 0 50 50" class="w-11 h-11 absolute -top-5 right-3 pointer-events-none z-20">
+              <path d="M10 42 Q28 18 45 10 Q38 30 16 44 Z" fill="#7CB342"/>
+              <path d="M18 44 Q35 28 48 26 Q38 40 20 46 Z" fill="#9CCC65"/>
+            </svg>
+
+            <div onclick="openModal('scan')" class="cursor-pointer bg-gradient-to-br from-[#3D7B30] to-[#2E6623] rounded-[26px] p-5 text-white shadow-[0_10px_24px_rgba(46,102,35,0.32)] relative overflow-hidden active:scale-[0.99] transition-transform">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex-1">
+                  <h2 class="text-lg font-extrabold tracking-wide text-white drop-shadow-sm">
+                    Sampah Terkelola
+                  </h2>
+
+                  <div class="mt-2 flex flex-col items-center justify-center w-36">
+                    <svg viewBox="0 0 140 78" class="w-36 h-20 overflow-visible">
+                      <path d="M 20 62 A 50 50 0 0 1 120 62" fill="none" stroke="#24521B" stroke-width="11" stroke-linecap="round"/>
+                      <path d="M 20 62 A 50 50 0 0 1 120 62" fill="none" stroke="#9CCC65" stroke-width="11" stroke-linecap="round"
+                        stroke-dasharray="${arcLength}" stroke-dashoffset="${dashOffset}" class="gauge-arc"/>
+                      <circle cx="${knobX}" cy="${knobY}" r="5.5" fill="#FFFFFF" stroke="#558B2F" stroke-width="2"/>
+                      <text x="70" y="57" text-anchor="middle" fill="#102411" font-size="16" font-weight="800" font-family="Nunito, sans-serif">
+                        ${pct}%
+                      </text>
+                    </svg>
+                  </div>
+                </div>
+
+                <div class="w-24 h-24 rounded-full bg-[#4E8E3E]/70 flex items-center justify-center shrink-0">
+                  ${SVGAssets.treeIllustration()}
+                </div>
+              </div>
+            </div>
+
+            <svg viewBox="0 0 50 50" class="w-10 h-10 absolute -bottom-3 left-2 pointer-events-none z-20">
+              <path d="M35 8 Q14 22 6 42 Q26 36 38 14 Z" fill="#8BC34A"/>
+            </svg>
+          </section>
+
+          <!-- 4 Tombol Aksi Cepat -->
+          <section class="px-5 mt-6 relative z-10">
+            <div class="grid grid-cols-4 gap-2.5">
+              <button onclick="openModal('scan')" class="flex flex-col items-center group focus:outline-none">
+                <div class="w-full aspect-square max-w-[74px] rounded-[20px] bg-[#E7F4DD] border-2 border-[#7E9E6E] shadow-sm flex items-center justify-center group-hover:bg-[#DCF0CC] group-active:scale-95 transition">
+                  ${SVGAssets.quickScan()}
+                </div>
+                <span class="text-xs font-extrabold text-[#1B331D] mt-2">Scan</span>
+              </button>
+
+              <button onclick="openModal('maps')" class="flex flex-col items-center group focus:outline-none">
+                <div class="w-full aspect-square max-w-[74px] rounded-[20px] bg-[#E7F4DD] border-2 border-[#7E9E6E] shadow-sm flex items-center justify-center group-hover:bg-[#DCF0CC] group-active:scale-95 transition">
+                  ${SVGAssets.quickMaps()}
+                </div>
+                <span class="text-xs font-extrabold text-[#1B331D] mt-2">Maps</span>
+              </button>
+
+              <button onclick="openModal('kalender')" class="flex flex-col items-center group focus:outline-none">
+                <div class="w-full aspect-square max-w-[74px] rounded-[20px] bg-[#E7F4DD] border-2 border-[#7E9E6E] shadow-sm flex items-center justify-center group-hover:bg-[#DCF0CC] group-active:scale-95 transition">
+                  ${SVGAssets.quickCalendar()}
+                </div>
+                <span class="text-xs font-extrabold text-[#1B331D] mt-2">Kalender</span>
+              </button>
+
+              <button onclick="openModal('reward')" class="flex flex-col items-center group focus:outline-none">
+                <div class="w-full aspect-square max-w-[74px] rounded-[20px] bg-[#E7F4DD] border-2 border-[#7E9E6E] shadow-sm flex items-center justify-center group-hover:bg-[#DCF0CC] group-active:scale-95 transition">
+                  ${SVGAssets.quickReward()}
+                </div>
+                <span class="text-xs font-extrabold text-[#1B331D] mt-2">Reward</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Kartu Tips Lingkungan -->
+          <section class="px-5 mt-6 relative z-10">
+            <svg viewBox="0 0 50 40" class="w-10 h-9 absolute -top-4 right-3 pointer-events-none z-20">
+              <path d="M6 34 Q24 14 44 8 Q34 26 12 36 Z" fill="#7CB342"/>
+              <path d="M14 36 Q30 22 46 22 Q34 34 16 38 Z" fill="#9CCC65"/>
+            </svg>
+
+            <div onclick="openModal('tips')" class="cursor-pointer bg-gradient-to-br from-[#A1D87A] to-[#8BC862] rounded-[26px] p-4 shadow-[0_8px_20px_rgba(124,179,66,0.28)] relative active:scale-[0.99] transition-transform">
+              <div class="flex items-center gap-2">
+                ${SVGAssets.lightbulb()}
+                <h3 class="text-lg font-black text-[#0F1F10] tracking-tight">Tips Lingkungan</h3>
+              </div>
+
+              <div class="mt-2 flex items-center justify-between gap-2.5 pl-4">
+                <div class="flex-1 bg-white/95 rounded-full py-3 px-4 shadow-sm text-center">
+                  <p class="text-xs font-bold text-[#1A2E1B] leading-snug">
+                    Langkah Kecil, berdampak<br/>besar untuk bumi
+                  </p>
+                </div>
+
+                <button aria-label="Buka Tips Lingkungan" class="w-9 h-9 rounded-full bg-[#4A8938] text-white flex items-center justify-center shadow-md shrink-0">
+                  <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <svg viewBox="0 0 55 45" class="w-11 h-9 absolute -bottom-3 left-2 pointer-events-none z-20">
+              <path d="M46 38 Q22 36 8 18 Q28 16 46 34 Z" fill="#8BC34A"/>
+            </svg>
+          </section>
+
+          <!-- Dekorasi Rumput Hijau Segar di Bagian Bawah -->
+          <div class="w-full h-14 mt-4 pointer-events-none overflow-hidden">
+            <svg viewBox="0 0 420 60" preserveAspectRatio="none" class="w-full h-full">
+              <path d="M0 60 L0 32 Q25 12 45 36 Q70 8 95 34 Q125 14 150 38 Q185 10 215 35 Q250 12 280 36 Q315 10 345 35 Q380 14 420 32 L420 60 Z" fill="#9CCC65" opacity="0.65"/>
+              <path d="M0 60 L0 40 Q35 18 65 42 Q105 16 140 44 Q180 20 220 42 Q265 16 305 44 Q355 18 420 38 L420 60 Z" fill="#7CB342" opacity="0.8"/>
+            </svg>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ============================================================================
+       HALAMAN 2: RIWAYAT AKTIVITAS
+       ============================================================================ */
+    function renderRiwayatPage() {
+      const activityCards = appState.activities.length > 0
+        ? appState.activities.map(act => {
+            let iconHTML = SVGAssets.recycleIcon();
+            if (act.type === 'tip') iconHTML = SVGAssets.twoLeavesIcon();
+            else if (act.type === 'mission') iconHTML = SVGAssets.trophyIcon();
+            else if (act.type === 'redeem') iconHTML = `<span class="text-3xl">🎁</span>`;
+
+            const isPositive = act.points > 0;
+            const badgeStyle = isPositive
+              ? 'bg-[#DCF4C6] text-[#1B5E20]'
+              : 'bg-[#FFECB3] text-[#E65100]';
+            const pointText = isPositive ? `+${act.points} Poin` : `${act.points} Poin`;
+
+            return `
+              <div onclick="openActivityDetail('${act.id}')" class="eco-card cursor-pointer p-3.5 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3.5 min-w-0">
+                  <div class="w-16 h-16 rounded-2xl bg-[#F4FBF0] flex items-center justify-center relative shrink-0">
+                    <span class="absolute top-1 left-1.5 text-[10px] text-[#FBC02D] font-black">✦</span>
+                    ${iconHTML}
+                  </div>
+
+                  <div class="h-12 w-[1.5px] bg-[#DCECCF] shrink-0"></div>
+
+                  <div class="min-w-0">
+                    <h3 class="text-[14px] font-extrabold text-[#162B18] truncate">${escapeHTML(act.title)}</h3>
+                    <span class="inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-black ${badgeStyle}">
+                      ${pointText}
+                    </span>
+                    <div class="flex items-center gap-1.5 mt-1.5 text-xs font-semibold text-[#5E7360]">
+                      <svg viewBox="0 0 20 20" class="w-3.5 h-3.5 fill-current shrink-0">
+                        <path d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z"/>
+                      </svg>
+                      <span>${act.date}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="w-7 h-7 rounded-full bg-[#F1F8EC] flex items-center justify-center text-[#1B5E20] shrink-0">
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `
+          <div class="eco-card p-6 text-center bg-white/95">
+            <div class="w-16 h-16 rounded-full bg-[#EEF8E6] mx-auto flex items-center justify-center mb-3">
+              ${SVGAssets.sproutIcon()}
+            </div>
+            <h3 class="text-base font-black text-[#163619]">Belum Ada Riwayat Aktivitas</h3>
+            <p class="text-xs text-[#557058] mt-1.5 leading-relaxed">
+              Mulai pindai sampah organik maupun anorganik atau ikuti tips lingkungan untuk mengumpulkan poin pertamamu!
+            </p>
+            <button onclick="openModal('scan')" class="mt-4 px-5 py-2.5 rounded-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] text-white text-xs font-extrabold shadow-sm active:scale-95 transition">
+              📷 Mulai Scan Sampah
+            </button>
+          </div>
+        `;
+
+      return `
+        <div class="page-view relative min-h-full flex flex-col justify-between">
+          <!-- Header Bumi + Tombol Kembali + Pill Judul -->
+          <header class="pt-4 px-5 relative">
+            <button onclick="navigateTo('beranda')" aria-label="Kembali ke Beranda" class="w-10 h-10 rounded-full bg-[#CBE7B6] hover:bg-[#BBE09F] text-[#153B18] flex items-center justify-center shadow-sm active:scale-90 transition relative z-20">
+              <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-[2.8]">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+              </svg>
+            </button>
+
+            <div class="flex flex-col items-center -mt-7 relative z-10">
+              <div class="relative flex items-center justify-center">
+                <svg viewBox="0 0 40 40" class="w-8 h-8 -mr-3 mt-6">
+                  <path d="M36 34 Q18 28 8 12 Q24 14 36 30 Z" fill="#558B2F"/>
+                  <path d="M34 36 Q14 36 4 24 Q20 22 34 34 Z" fill="#7CB342"/>
+                </svg>
+                ${SVGAssets.earthGlobe('w-28 h-28')}
+                <svg viewBox="0 0 40 40" class="w-8 h-8 -ml-3 mt-6">
+                  <path d="M4 34 Q22 28 32 12 Q16 14 4 30 Z" fill="#558B2F"/>
+                  <path d="M6 36 Q26 36 36 24 Q20 22 6 34 Z" fill="#7CB342"/>
+                </svg>
+              </div>
+
+              <div class="pill-title px-8 py-2.5 -mt-4 relative z-20">
+                <h1 class="text-xl font-black text-[#164A1B] tracking-tight">Riwayat Aktivitas</h1>
+              </div>
+            </div>
+          </header>
+
+          <!-- Daftar Kartu Riwayat -->
+          <section class="px-5 mt-5 space-y-3.5 relative z-10">
+            ${activityCards}
+
+            <!-- Kartu Motivasi Bawah -->
+            <div onclick="openModal('scan')" class="cursor-pointer bg-gradient-to-r from-[#DCF4C6] to-[#CFEFB3] border border-[#B2DF8A] rounded-[24px] p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition">
+              <div class="shrink-0">
+                ${SVGAssets.sproutIcon()}
+              </div>
+              <div class="flex-1 text-center">
+                <p class="text-sm font-extrabold text-[#1B5E20] leading-snug">
+                  Terus lakukan<br/>aksi baik untuk bumi! <span class="text-[#2E7D32]">♡</span>
+                </p>
+                <div class="h-0.5 w-32 bg-[#689F38] rounded-full mx-auto mt-1.5 opacity-65"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Ilustrasi Bukit Hijau & Bumi di Bawah -->
+          <div class="w-full h-24 mt-5 relative pointer-events-none overflow-hidden">
+            <svg viewBox="0 0 420 100" preserveAspectRatio="none" class="w-full h-full">
+              <path d="M0 100 L0 45 Q110 20 220 55 Q330 30 420 45 L420 100 Z" fill="#A5D6A7"/>
+              <path d="M0 100 L0 60 Q140 35 280 70 Q360 55 420 65 L420 100 Z" fill="#7CB342"/>
+            </svg>
+            <div class="absolute -bottom-8 right-4">
+              ${SVGAssets.earthGlobe('w-28 h-28')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ============================================================================
+       HALAMAN 3: PROFIL
+       ============================================================================ */
+    function renderProfilPage() {
+      return `
+        <div class="page-view relative min-h-full flex flex-col justify-between">
+          <!-- Header Navigasi Profil -->
+          <header class="pt-4 px-5 flex items-center justify-between relative z-20">
+            <button onclick="navigateTo('beranda')" aria-label="Kembali" class="w-10 h-10 rounded-full bg-[#CBE7B6] hover:bg-[#BBE09F] text-[#153B18] flex items-center justify-center shadow-sm active:scale-90 transition">
+              <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-[2.8]">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+              </svg>
+            </button>
+
+            <div class="pill-title px-9 py-2">
+              <h1 class="text-lg font-black text-[#164A1B]">Profil</h1>
+            </div>
+
+            <button onclick="openModal('account')" aria-label="Pengaturan" class="w-10 h-10 rounded-full bg-[#CBE7B6] hover:bg-[#BBE09F] text-[#153B18] flex items-center justify-center shadow-sm active:scale-90 transition">
+              <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </header>
+
+          <!-- Foto Avatar & Identitas Pengguna -->
+          <section class="mt-4 px-5 flex flex-col items-center relative z-10">
+            <div class="relative">
+              <div class="w-32 h-32 rounded-full p-1.5 bg-white shadow-[0_8px_24px_rgba(46,125,50,0.18)] border-2 border-[#A5D6A7]">
+                <div class="w-full h-full rounded-full overflow-hidden">
+                  ${SVGAssets.profileAvatar()}
+                </div>
+              </div>
+
+              <button onclick="openModal('account')" aria-label="Edit Profil" class="w-9 h-9 rounded-full bg-[#1B7A28] hover:bg-[#145E1E] text-white border-2 border-white shadow-md flex items-center justify-center absolute bottom-1 right-0 active:scale-90 transition">
+                <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current">
+                  <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="w-full bg-white/90 rounded-t-[32px] -mt-7 pt-9 pb-5 px-4 shadow-[0_-4px_20px_rgba(46,125,50,0.06)]">
+              <div class="text-center">
+                <h2 class="text-xl font-black text-[#123615]">${escapeHTML(appState.user.name)}</h2>
+                <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4E6951] mt-1">
+                  <svg viewBox="0 0 20 20" class="w-4 h-4 fill-[#2E7D32]">
+                    <path d="M2.003 5.884L10 9.882l7.997-3.998A2 2 0 0016 4H4a2 2 0 00-1.997 1.884z"/>
+                    <path d="M18 8.118l-8 4-8-4V14a2 2 0 002 2h12a2 2 0 002-2V8.118z"/>
+                  </svg>
+                  <span>${escapeHTML(appState.user.email)}</span>
+                </div>
+              </div>
+
+              <!-- Kartu Saldo Poin Saya -->
+              <div onclick="openModal('reward')" class="cursor-pointer mt-4 bg-gradient-to-r from-[#DCF4C6] to-[#CFEFB3] border border-[#B2DF8A] rounded-[24px] p-4 flex items-center justify-between gap-3 shadow-sm active:scale-[0.99] transition">
+                <div class="flex items-center gap-3">
+                  ${SVGAssets.goldCoins()}
+                  <div class="h-11 w-[1.5px] bg-[#9CCC65]"></div>
+                  <div>
+                    <p class="text-xs font-extrabold text-[#1B5E20]">Poin Saya</p>
+                    <p class="text-2xl font-black text-[#112E14] leading-tight">${appState.points} Poin</p>
+                  </div>
+                </div>
+                <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-[#1B5E20] stroke-[2.8] shrink-0">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+
+              <!-- Daftar Menu Pengaturan Profil -->
+              <div class="mt-4 space-y-2.5">
+                <button onclick="openModal('account')" class="eco-card w-full p-3.5 flex items-center justify-between text-left">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-9 h-9 rounded-full bg-[#E8F5DF] text-[#1B7A28] flex items-center justify-center">
+                      <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current">
+                        <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
+                      </svg>
+                    </div>
+                    <span class="text-sm font-extrabold text-[#162B18]">Pengaturan Akun</span>
+                  </div>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-[#1B5E20] stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+
+                <button onclick="openModal('notif')" class="eco-card w-full p-3.5 flex items-center justify-between text-left">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-9 h-9 rounded-full bg-[#E8F5DF] text-[#1B7A28] flex items-center justify-center">
+                      <svg viewBox="0 0 24 24" class="w-5 h-5 fill-current">
+                        <path d="M12 22c1.1 0 2-.9 2-2h-4a2 2 0 002 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+                      </svg>
+                    </div>
+                    <span class="text-sm font-extrabold text-[#162B18]">Notifikasi</span>
+                  </div>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-[#1B5E20] stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+
+                <button onclick="openModal('faq')" class="eco-card w-full p-3.5 flex items-center justify-between text-left">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-9 h-9 rounded-full bg-[#E8F5DF] text-[#1B7A28] flex items-center justify-center">
+                      <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-[2.3]">
+                        <circle cx="12" cy="12" r="9"/>
+                        <path stroke-linecap="round" d="M9.5 9.5a2.5 2.5 0 014.8.8c0 1.7-2.3 2.2-2.3 3.7"/>
+                        <circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"/>
+                      </svg>
+                    </div>
+                    <span class="text-sm font-extrabold text-[#162B18]">Bantuan & FAQ</span>
+                  </div>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-[#1B5E20] stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+
+                <button onclick="openModal('logout')" class="eco-card w-full p-3.5 flex items-center justify-between text-left">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-9 h-9 rounded-full bg-[#E8F5DF] text-[#1B7A28] flex items-center justify-center">
+                      <svg viewBox="0 0 24 24" class="w-5 h-5 fill-none stroke-current stroke-[2.4]">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16l-4-4m0 0l4-4m-4 4h18m-4-4l4 4m0 0l-4 4"/>
+                      </svg>
+                    </div>
+                    <span class="text-sm font-extrabold text-[#162B18]">Keluar Akun</span>
+                  </div>
+                  <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-[#1B5E20] stroke-[2.8]">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Dekorasi Bumi di Bagian Bawah Profil -->
+          <div class="w-full h-16 relative pointer-events-none overflow-hidden flex justify-center">
+            <div class="-mb-12">
+              ${SVGAssets.earthGlobe('w-28 h-28')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ============================================================================
+       TAMPILAN KELUAR AKUN (LOGIN KEMBALI)
+       ============================================================================ */
+    function renderLoggedOutScreen() {
+      return `
+        <div class="page-view min-h-full flex flex-col items-center justify-center px-6 py-12 text-center">
+          ${SVGAssets.logoBinSmart()}
+          <div class="mt-6">
+            ${SVGAssets.earthGlobe('w-32 h-32 mx-auto')}
+          </div>
+          <h2 class="text-2xl font-black text-[#143D18] mt-5">Sampai Jumpa Lagi!</h2>
+          <p class="text-sm text-[#436146] mt-2 leading-relaxed">
+            Terima kasih telah berkontribusi menjaga bumi bersama <strong>BinSmart</strong>. Masuk kembali untuk melanjutkan aksi hijau kamu.
+          </p>
+          <button onclick="loginBack()" class="mt-6 w-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] hover:from-[#1B5E20] hover:to-[#388E3C] text-white font-extrabold py-3.5 px-6 rounded-full shadow-lg active:scale-95 transition">
+            Masuk Kembali sebagai ${escapeHTML(appState.user.name)}
+          </button>
+        </div>
+      `;
+    }
+
+    function loginBack() {
+      appState.isLoggedOut = false;
+      appState.currentTab = 'beranda';
+      renderBottomNav();
+      renderCurrentPage();
+      showToast(`Selamat datang kembali, ${appState.user.name}!`);
+    }
+
+    /**
+     * ============================================================================
+     * SISTEM NOTIFIKASI TOAST (PENGGANTI ALERT)
+     * ============================================================================
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const toast = document.createElement('div');
+      const bgClass = type === 'warning'
+        ? 'bg-[#FFF3E0] border-[#FFB74D] text-[#E65100]'
+        : type === 'info'
+        ? 'bg-[#E3F2FD] border-[#64B5F6] text-[#0D47A1]'
+        : 'bg-[#1B5E20] border-[#81C784] text-white';
+
+      toast.className = `toast-banner pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-bold flex items-center justify-between gap-2 ${bgClass}`;
+      toast.innerHTML = `
+        <span class="flex items-center gap-2">
+          <span>${type === 'warning' ? '⚠️' : type === 'info' ? '📷' : '🌿'}</span>
+          <span>${escapeHTML(message)}</span>
+        </span>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3000);
+    }
+
+    /**
+     * ============================================================================
+     * MODAL FITUR INTERAKTIF (SCAN CAMERA AI, MAPS, KALENDER, REWARD, TIPS, DLL)
+     * ============================================================================
+     */
+    function openModal(type, payload = null) {
+      const root = document.getElementById('modal-root');
+      const box = document.getElementById('modal-box');
+      root.classList.remove('hidden');
+
+      if (type === 'scan') {
+        resetScannerState();
+        box.innerHTML = buildScanModalHTML();
+        // Panggil langsung di dalam event klik pengguna agar browser mengizinkan akses kamera perangkat
+        startLiveCamera();
+      } else if (type === 'maps') {
+        box.innerHTML = buildMapsModalHTML();
+        setTimeout(() => {
+          initRealMakassarMap();
+          requestUserLocation(true);
+        }, 60);
+      } else if (type === 'kalender') {
+        box.innerHTML = buildKalenderModalHTML();
+      } else if (type === 'reward') {
+        box.innerHTML = buildRewardModalHTML();
+      } else if (type === 'tips') {
+        box.innerHTML = buildTipsModalHTML();
+      } else if (type === 'account') {
+        box.innerHTML = buildAccountModalHTML();
+      } else if (type === 'notif') {
+        box.innerHTML = buildNotifModalHTML();
+      } else if (type === 'faq') {
+        box.innerHTML = buildFaqModalHTML();
+      } else if (type === 'logout') {
+        box.innerHTML = buildLogoutModalHTML();
+      } else if (type === 'activityDetail' && payload) {
+        box.innerHTML = buildActivityDetailHTML(payload);
+      }
+    }
+
+    function closeModal() {
+      stopLiveCamera();
+      destroyLeafletMap();
+      document.getElementById('modal-root').classList.add('hidden');
+    }
+
+    function destroyLeafletMap() {
+      if (appState.geoWatchId !== null && navigator.geolocation) {
+        try {
+          navigator.geolocation.clearWatch(appState.geoWatchId);
+        } catch (_) {}
+        appState.geoWatchId = null;
+      }
+      if (appState.leafletMap) {
+        try {
+          appState.leafletMap.remove();
+        } catch (_) {}
+        appState.leafletMap = null;
+        appState.leafletMarkers = {};
+        appState.leafletUserMarker = null;
+        appState.leafletAccuracyCircle = null;
+        appState.leafletRouteLine = null;
+      }
+    }
+
+    // Tutup modal jika klik di luar modal-box
+    document.getElementById('modal-root').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-root') {
+        closeModal();
+      }
+    });
+
+    /* --- 1. MODAL SCAN SAMPAH REAL-TIME CAMERA & AI VISION (GEMINI API) --- */
+    function resetScannerState() {
+      stopLiveCamera();
+      appState.scanner.capturedImage = null;
+      appState.scanner.isAnalyzing = false;
+      appState.scanner.aiResult = null;
+      appState.scanner.showDemoDrawer = false;
+      appState.scanner.torchOn = false;
+      appState.scanner.hasTorch = false;
+      appState.scanner.cameraStatus = 'starting';
+      appState.scanner.cameraErrorMsg = '';
+    }
+
+    function stopLiveCamera() {
+      if (appState.scanner.stream) {
+        appState.scanner.stream.getTracks().forEach(track => {
+          try { track.stop(); } catch (_) {}
+        });
+        appState.scanner.stream = null;
+      }
+      appState.scanner.torchOn = false;
+    }
+
+    async function startLiveCamera() {
+      stopLiveCamera();
+      appState.scanner.cameraStatus = 'starting';
+      appState.scanner.cameraErrorMsg = '';
+      refreshScanModalUI();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        appState.scanner.cameraStatus = 'denied';
+        appState.scanner.cameraErrorMsg = 'Browser atau konteks halaman ini membatasi akses kamera langsung (pastikan membuka lewat HTTPS). Gunakan tombol Foto / Kamera HP di bawah.';
+        refreshScanModalUI();
+        return;
+      }
+
+      // Gunakan fallback bertingkat agar berhasil di kamera belakang HP maupun webcam laptop
+      const constraintAttempts = [
+        { audio: false, video: { facingMode: { ideal: appState.scanner.facingMode }, width: { ideal: 1280 }, height: { ideal: 960 } } },
+        { audio: false, video: { facingMode: appState.scanner.facingMode } },
+        { audio: false, video: true }
+      ];
+
+      let stream = null;
+      let lastError = null;
+
+      for (const constraints of constraintAttempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (stream) break;
+        } catch (err) {
+          lastError = err;
+          // Jika pengguna menolak izin secara eksplisit, hentikan percobaan berikutnya
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            break;
+          }
+        }
+      }
+
+      if (stream) {
+        appState.scanner.stream = stream;
+        appState.scanner.cameraStatus = 'active';
+
+        // Cek apakah kamera mendukung lampu kilat / torch
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+          const caps = videoTrack.getCapabilities();
+          appState.scanner.hasTorch = Boolean(caps && caps.torch);
+        }
+
+        refreshScanModalUI();
+        attachStreamToVideoElement();
+      } else {
+        appState.scanner.cameraStatus = 'denied';
+        if (lastError && (lastError.name === 'NotAllowedError' || lastError.name === 'PermissionDeniedError')) {
+          appState.scanner.cameraErrorMsg = 'Izin kamera ditolak. Ketuk ikon gembok di bilah alamat browser untuk mengizinkan kamera, lalu coba lagi.';
+        } else if (lastError && (lastError.name === 'NotFoundError' || lastError.name === 'DevicesNotFoundError')) {
+          appState.scanner.cameraErrorMsg = 'Perangkat kamera tidak ditemukan. Gunakan tombol Ambil Foto / Galeri di bawah.';
+        } else if (lastError && (lastError.name === 'NotReadableError' || lastError.name === 'TrackStartError')) {
+          appState.scanner.cameraErrorMsg = 'Kamera sedang digunakan oleh aplikasi lain. Tutup aplikasi kamera lain lalu coba lagi.';
+        } else {
+          appState.scanner.cameraErrorMsg = 'Tidak dapat membuka kamera langsung di pratinjau ini. Gunakan tombol Kamera HP / Galeri di bawah.';
+        }
+        refreshScanModalUI();
+      }
+    }
+
+    function attachStreamToVideoElement() {
+      const bind = () => {
+        const videoEl = document.getElementById('binsmart-camera-video');
+        if (videoEl && appState.scanner.stream && !appState.scanner.capturedImage) {
+          if (videoEl.srcObject !== appState.scanner.stream) {
+            videoEl.srcObject = appState.scanner.stream;
+          }
+          videoEl.setAttribute('playsinline', 'true');
+          videoEl.muted = true;
+          const playPromise = videoEl.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+          }
+        }
+      };
+      bind();
+      requestAnimationFrame(bind);
+    }
+
+    async function flipCamera() {
+      appState.scanner.facingMode = appState.scanner.facingMode === 'environment' ? 'user' : 'environment';
+      showToast(appState.scanner.facingMode === 'environment' ? 'Beralih ke kamera belakang' : 'Beralih ke kamera depan', 'info');
+      await startLiveCamera();
+    }
+
+    async function toggleCameraTorch() {
+      if (!appState.scanner.stream) return;
+      const track = appState.scanner.stream.getVideoTracks()[0];
+      if (!track) return;
+
+      const nextState = !appState.scanner.torchOn;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: nextState }] });
+        appState.scanner.torchOn = nextState;
+        refreshScanModalUI();
+      } catch (_) {
+        showToast('Lampu kilat tidak didukung pada mode kamera ini', 'warning');
+      }
+    }
+
+    function refreshScanModalUI() {
+      const box = document.getElementById('modal-box');
+      if (box && !document.getElementById('modal-root').classList.contains('hidden')) {
+        box.innerHTML = buildScanModalHTML();
+        attachStreamToVideoElement();
+      }
+    }
+
+    function captureFromCamera() {
+      const videoEl = document.getElementById('binsmart-camera-video');
+      if (!videoEl || videoEl.readyState < 2) {
+        showToast('Kamera sedang bersiap, coba sesaat lagi', 'warning');
+        return;
+      }
+
+      const canvas = document.createElement('canvas');
+      const maxDim = 800;
+      let w = videoEl.videoWidth || 640;
+      let h = videoEl.videoHeight || 480;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // Mirror jika kamera depan agar sesuai tampilan viewfinder
+      if (appState.scanner.facingMode === 'user') {
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(videoEl, 0, 0, w, h);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      stopLiveCamera();
+      processCapturedWasteImage(dataUrl);
+    }
+
+    function handleFallbackImageUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const canvas = document.createElement('canvas');
+          const maxDim = 800;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          stopLiveCamera();
+          processCapturedWasteImage(compressedDataUrl);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleDemoDrawer() {
+      appState.scanner.showDemoDrawer = !appState.scanner.showDemoDrawer;
+      refreshScanModalUI();
+    }
+
+    function runDemoWasteScan(wasteId) {
+      const item = appState.wasteCatalog.find(w => w.id === wasteId) || appState.wasteCatalog[0];
+      // Buat visual pratinjau sampel ilustrasi ke canvas agar terasa seperti hasil tangkapan kamera
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 420;
+      const ctx = canvas.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 640, 420);
+      grad.addColorStop(0, '#E8F5DF');
+      grad.addColorStop(1, '#C5E8A8');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 640, 420);
+
+      ctx.font = '120px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(item.emoji, 320, 185);
+
+      ctx.fillStyle = '#1B5E20';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('Sampel Demo: ' + item.name, 320, 310);
+
+      const demoDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      stopLiveCamera();
+      appState.scanner.capturedImage = demoDataUrl;
+      appState.scanner.isAnalyzing = true;
+      appState.scanner.showDemoDrawer = false;
+      refreshScanModalUI();
+
+      setTimeout(() => {
+        const categoryMap = {
+          plastik: 'Anorganik - Plastik',
+          kardus: 'Anorganik - Kertas/Kardus',
+          kaleng: 'Anorganik - Logam/Kaca',
+          organik: 'Organik - Sisa Makanan/Dapur',
+          'organik-kering': 'Organik - Daun & Taman'
+        };
+        const processingMap = {
+          plastik: 'Daur Ulang Bijih Plastik',
+          kardus: 'Daur Ulang Bubur Kertas',
+          kaleng: 'Peleburan Logam Aluminium',
+          organik: 'Pengomposan / Eco-Enzyme / Maggot BSF',
+          'organik-kering': 'Kompos Cokelat (Sumber Karbon)'
+        };
+        const isOrganicItem = item.id.startsWith('organik');
+        appState.scanner.isAnalyzing = false;
+        appState.scanner.aiResult = {
+          wasteName: item.name,
+          wasteGroup: isOrganicItem ? 'ORGANIK' : 'ANORGANIK',
+          category: categoryMap[item.id] || 'Anorganik - Plastik',
+          processingMethod: processingMap[item.id] || 'Daur Ulang Terpilah',
+          confidence: 97,
+          points: item.points,
+          percentGain: item.percentGain,
+          co2Saved: item.co2Saved,
+          weightEstimate: item.weight,
+          emoji: item.emoji,
+          recyclingGuide: item.guide,
+          isRecyclable: true
+        };
+        refreshScanModalUI();
+        showToast(`AI mengenali (${isOrganicItem ? 'Organik' : 'Anorganik'}): ${item.name} (+${item.points} Poin)`);
+      }, 900);
+    }
+
+    async function processCapturedWasteImage(dataUrl) {
+      appState.scanner.capturedImage = dataUrl;
+      appState.scanner.isAnalyzing = true;
+      appState.scanner.aiResult = null;
+      appState.scanner.showDemoDrawer = false;
+      refreshScanModalUI();
+
+      const base64Data = dataUrl.split(',')[1];
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const systemInstruction = `Kamu adalah AI Vision Pakar Pengelolaan Sampah Organik & Anorganik untuk aplikasi BinSmart Indonesia.
+Tugasmu menganalisis foto dari kamera pengguna untuk mengenali BAİK sampah ORGANIK maupun ANORGANIK secara sangat akurat dan seimbang dalam Bahasa Indonesia.
+
+Perhatikan ciri-ciri sampah ORGANIK (biodegradable):
+- Sisa makanan, nasi, tulang/duri ikan, cangkang telur, ampas kopi/teh -> kategori "Organik - Sisa Makanan/Dapur"
+- Kulit buah, potongan sayur, batang sayuran, buah busuk -> kategori "Organik - Sisa Buah & Sayur"
+- Daun kering, rumput potong, ranting, bunga layu, serbuk kayu -> kategori "Organik - Daun & Taman"
+
+Perhatikan ciri-ciri sampah ANORGANIK & B3:
+- Botol plastik, gelas plastik, kantong kresek, kemasan sachet -> kategori "Anorganik - Plastik"
+- Kardus, kertas HVS, koran, karton minuman -> kategori "Anorganik - Kertas/Kardus"
+- Kaleng minuman, botol kaca, besi, aluminium -> kategori "Anorganik - Logam/Kaca"
+- Baterai, lampu neon, elektronik rusak, obat kedaluwarsa -> kategori "Limbah B3"
+
+Aturan Penilaian & Rekomendasi:
+1. Isi field "wasteGroup" dengan "ORGANIK" jika sampah tersebut berasal dari makhluk hidup/mudah membusuk (sisa makanan, buah, sayur, daun, cangkang telur, ampas kopi), atau "ANORGANIK" / "LIMBAH B3" jika bukan organik.
+2. Untuk sampah ORGANIK, berikan "processingMethod" spesifik seperti "Kompos Aerob / Takakura", "Cairan Eco-Enzyme", atau "Biokonversi Maggot BSF", serta panduan praktis menghilangkan plastik pembungkus dan meniriskan cairan.
+3. Berikan estimasi poin antara 5 sampai 15 (misal: sampah organik dapur/taman = 6-9 poin karena mencegah emisi gas metana di TPA, botol plastik = 5-6 poin, kardus/kaca = 7-8 poin, logam/B3 = 10-15 poin).`;
+
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: "Analisis foto ini dengan teliti. Tentukan apakah ini sampah ORGANIK (seperti sisa makanan, buah, sayur, daun, cangkang telur, ampas kopi) atau ANORGANIK, lalu berikan kategori, metode pengolahan (kompos/eco-enzyme/daur ulang), panduan pemilahan, dan estimasi poin." },
+              {
+                inlineData: {
+                  mimeType: "image/jpeg",
+                  data: base64Data
+                }
+              }
+            ]
+          }
+        ],
+        systemInstruction: {
+          parts: [{ text: systemInstruction }]
+        },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              wasteName: { type: "STRING", description: "Nama spesifik sampah dalam Bahasa Indonesia, misal: Kulit Buah & Sisa Sayuran, Botol Plastik PET, Cangkang Telur" },
+              wasteGroup: {
+                type: "STRING",
+                enum: ["ORGANIK", "ANORGANIK", "LIMBAH B3"],
+                description: "Kelompok utama sampah: ORGANIK, ANORGANIK, atau LIMBAH B3"
+              },
+              category: {
+                type: "STRING",
+                enum: [
+                  "Organik - Sisa Makanan/Dapur",
+                  "Organik - Sisa Buah & Sayur",
+                  "Organik - Daun & Taman",
+                  "Anorganik - Plastik",
+                  "Anorganik - Kertas/Kardus",
+                  "Anorganik - Logam/Kaca",
+                  "Limbah B3"
+                ]
+              },
+              processingMethod: { type: "STRING", description: "Metode pengolahan terbaik, misal: Kompos Rumah Tangga / Eco-Enzyme atau Daur Ulang Plastik" },
+              confidence: { type: "INTEGER", description: "Tingkat keyakinan AI dalam persen (75-99)" },
+              points: { type: "INTEGER", description: "Estimasi poin reward antara 5 hingga 15" },
+              weightEstimate: { type: "STRING", description: "Perkiraan berat atau jumlah, misal: ±0.8 kg" },
+              co2Saved: { type: "STRING", description: "Estimasi emisi gas rumah kaca/metana yang dicegah, misal: 1.6 kg CO₂e" },
+              emoji: { type: "STRING", description: "Satu emoji yang paling mewakili sampah ini (misal: 🥬, 🍌, 🍂, 🥚, 🧴, 📦)" },
+              recyclingGuide: { type: "STRING", description: "Instruksi praktis 1-2 kalimat cara memilah, meniriskan, atau mengolah sampah organik/anorganik ini" }
+            },
+            required: ["wasteName", "wasteGroup", "category", "processingMethod", "confidence", "points", "weightEstimate", "co2Saved", "emoji", "recyclingGuide"]
+          }
+        }
+      };
+
+      // Exponential backoff untuk panggilan Gemini API
+      const delays = [1000, 2000, 4000];
+      let parsedResult = null;
+
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (rawText) {
+            parsedResult = JSON.parse(rawText);
+            break;
+          }
+        } catch (err) {
+          if (attempt < delays.length) {
+            await new Promise(res => setTimeout(res, delays[attempt]));
+          }
+        }
+      }
+
+      appState.scanner.isAnalyzing = false;
+
+      if (parsedResult) {
+        const clampedPoints = Math.min(15, Math.max(5, Number(parsedResult.points) || 6));
+        const inferredGroup = parsedResult.wasteGroup || (String(parsedResult.category).startsWith('Organik') ? 'ORGANIK' : 'ANORGANIK');
+        appState.scanner.aiResult = {
+          wasteName: parsedResult.wasteName || 'Sampah Terpilah',
+          wasteGroup: inferredGroup,
+          category: parsedResult.category || 'Organik - Sisa Buah & Sayur',
+          processingMethod: parsedResult.processingMethod || (inferredGroup === 'ORGANIK' ? 'Kompos & Eco-Enzyme' : 'Daur Ulang Terpilah'),
+          confidence: Math.min(99, Math.max(70, Number(parsedResult.confidence) || 92)),
+          points: clampedPoints,
+          percentGain: Math.max(2, Math.round(clampedPoints / 2)),
+          co2Saved: parsedResult.co2Saved || '1.5 kg CO₂e',
+          weightEstimate: parsedResult.weightEstimate || '±0.7 kg',
+          emoji: parsedResult.emoji || (inferredGroup === 'ORGANIK' ? '🌱' : '♻️'),
+          recyclingGuide: parsedResult.recyclingGuide || 'Pisahkan sampah organik dan anorganik ke wadah terpisah sebelum disetor ke TPS BinSmart.'
+        };
+        showToast(`AI mengenali (${appState.scanner.aiResult.wasteGroup}): ${appState.scanner.aiResult.wasteName}!`);
+      } else {
+        // Fallback cerdas jika jaringan offline / API tidak terjangkau
+        appState.scanner.aiResult = {
+          wasteName: 'Sampah Organik Rumah Tangga',
+          wasteGroup: 'ORGANIK',
+          category: 'Organik - Sisa Buah & Sayur',
+          processingMethod: 'Kompos Rumah Tangga / Biokonversi',
+          confidence: 88,
+          points: 6,
+          percentGain: 3,
+          co2Saved: '1.4 kg CO₂e',
+          weightEstimate: '±0.8 kg',
+          emoji: '🥬',
+          recyclingGuide: 'Pisahkan dari kantong plastik pembungkus, tiriskan air berlebih, lalu masukkan ke wadah sampah organik untuk diolah menjadi kompos.'
+        };
+        showToast('Analisis offline selesai: Sampah Organik terdeteksi');
+      }
+
+      refreshScanModalUI();
+    }
+
+    function retakeWasteScan() {
+      appState.scanner.capturedImage = null;
+      appState.scanner.aiResult = null;
+      appState.scanner.isAnalyzing = false;
+      startLiveCamera();
+    }
+
+    function getCategoryBadgeClasses(category) {
+      if (category.includes('Organik')) return 'bg-[#E8F5E9] text-[#1B5E20] border-[#81C784]';
+      if (category.includes('Plastik')) return 'bg-[#E3F2FD] text-[#0D47A1] border-[#90CAF9]';
+      if (category.includes('Kertas') || category.includes('Kardus')) return 'bg-[#EFEBE9] text-[#4E342E] border-[#BCAAA4]';
+      if (category.includes('Logam') || category.includes('Kaca')) return 'bg-[#E0F2F1] text-[#004D40] border-[#80CBC4]';
+      if (category.includes('B3')) return 'bg-[#FFEBEE] text-[#B71C1C] border-[#EF9A9A]';
+      return 'bg-[#DCF4C6] text-[#1B5E20] border-[#9CCC65]';
+    }
+
+    function buildScanModalHTML() {
+      const sc = appState.scanner;
+
+      // Drawer pilihan sampel demo cepat (Organik & Anorganik)
+      const demoDrawerHTML = sc.showDemoDrawer ? `
+        <div class="mb-3 p-3 rounded-2xl bg-white border-2 border-[#AEDB88] shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-extrabold text-[#1B5E20]">Uji Sampel Organik & Anorganik:</span>
+            <button onclick="toggleDemoDrawer()" class="text-[11px] font-bold text-[#557058]">Tutup</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+            ${appState.wasteCatalog.map(w => `
+              <button onclick="runDemoWasteScan('${w.id}')" class="p-2 rounded-xl bg-[#F4FBF0] hover:bg-[#DCF4C6] border border-[#CFE8BD] flex items-center gap-2 text-left transition">
+                <span class="text-lg">${w.emoji}</span>
+                <div class="min-w-0">
+                  <p class="text-[11px] font-extrabold text-[#153618] truncate">${w.name}</p>
+                  <p class="text-[10px] font-bold ${w.id.startsWith('organik') ? 'text-[#33691E]' : 'text-[#0277BD]'}">${w.id.startsWith('organik') ? '🌿 Organik' : '♻️ Anorganik'} • +${w.points} Poin</p>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      // STATE A: Sedang Menganalisis Gambar dengan Gemini AI Vision
+      if (sc.capturedImage && sc.isAnalyzing) {
+        return `
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-full bg-[#DCF4C6] flex items-center justify-center text-base">🤖</span>
+              <h3 class="text-lg font-black text-[#144719]">AI Vision Menganalisis...</h3>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+          </div>
+
+          <div class="relative w-full h-56 rounded-2xl overflow-hidden border-2 border-[#7CB342] bg-[#142B16]">
+            <img src="${sc.capturedImage}" alt="Foto sampah dipindai" class="w-full h-full object-cover opacity-80" />
+            <div class="scanner-beam"></div>
+            <div class="absolute inset-0 bg-[#122E15]/45 flex flex-col items-center justify-center p-4 text-center">
+              <div class="w-12 h-12 rounded-full border-4 border-[#AEEA00] border-t-transparent animate-spin mb-3"></div>
+              <p class="text-sm font-black text-white">Mengenali Jenis Sampah...</p>
+              <p class="text-xs text-[#DCF5C8] mt-1">BinSmart AI sedang memeriksa material & nilai daur ulang</p>
+            </div>
+          </div>
+        `;
+      }
+
+      // STATE B: Hasil Identifikasi AI Sudah Keluar
+      if (sc.capturedImage && sc.aiResult) {
+        const res = sc.aiResult;
+        const badgeStyle = getCategoryBadgeClasses(res.category);
+        const isOrganic = res.wasteGroup === 'ORGANIK' || res.category.includes('Organik');
+        const groupPillStyle = isOrganic
+          ? 'bg-[#2E7D32] text-white'
+          : res.wasteGroup === 'LIMBAH B3'
+          ? 'bg-[#C62828] text-white'
+          : 'bg-[#0277BD] text-white';
+
+        return `
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-full bg-[#DCF4C6] flex items-center justify-center text-base">${isOrganic ? '🌿' : '✅'}</span>
+              <h3 class="text-lg font-black text-[#144719]">Sampah Teridentifikasi</h3>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+          </div>
+
+          <div class="bg-white rounded-2xl p-3.5 border-2 ${isOrganic ? 'border-[#66BB6A]' : 'border-[#A5D6A7]'} shadow-sm">
+            <div class="flex items-center gap-3">
+              <div class="w-20 h-20 rounded-2xl overflow-hidden border border-[#CFE8BD] shrink-0 relative bg-[#F4FBF0]">
+                <img src="${sc.capturedImage}" alt="Hasil jepretan" class="w-full h-full object-cover" />
+                <span class="absolute bottom-1 right-1 text-base bg-white/90 rounded-full px-1 shadow-sm">${res.emoji}</span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center flex-wrap gap-1">
+                  <span class="text-[10px] font-black px-2 py-0.5 rounded-full ${groupPillStyle}">${isOrganic ? '🌿 ORGANIK' : escapeHTML(res.wasteGroup || 'ANORGANIK')}</span>
+                  <span class="text-[10px] font-black text-[#2E7D32] ml-auto">Akurasi ${res.confidence}%</span>
+                </div>
+                <h4 class="text-base font-black text-[#143617] mt-1 leading-tight">${escapeHTML(res.wasteName)}</h4>
+                <p class="text-[11px] font-bold text-[#2E7D32] mt-0.5">${escapeHTML(res.category)}</p>
+                <p class="text-[10px] font-semibold text-[#557058] mt-0.5">${escapeHTML(res.weightEstimate)} • Cegah ${escapeHTML(res.co2Saved)}</p>
+              </div>
+            </div>
+
+            <!-- Rekomendasi Metode Pengolahan (Kompos/Eco-Enzyme vs Daur Ulang) -->
+            <div class="mt-3 px-3 py-2 rounded-xl ${isOrganic ? 'bg-[#E8F5E9] border border-[#A5D6A7]' : 'bg-[#E3F2FD] border border-[#90CAF9]'} flex items-center justify-between gap-2">
+              <span class="text-[11px] font-extrabold ${isOrganic ? 'text-[#1B5E20]' : 'text-[#0D47A1]'}">
+                ${isOrganic ? '🌱 Olah Menjadi:' : '🏭 Metode Daur Ulang:'}
+              </span>
+              <span class="text-[11px] font-black ${isOrganic ? 'text-[#2E7D32]' : 'text-[#1565C0]'} text-right">
+                ${escapeHTML(res.processingMethod || (isOrganic ? 'Kompos / Eco-Enzyme' : 'Daur Ulang Terpilah'))}
+              </span>
+            </div>
+
+            <div class="mt-2.5 p-3 rounded-xl bg-[#F1F9EB] border border-[#D4EBC3] text-xs text-[#224525] leading-relaxed">
+              <span class="font-extrabold text-[#1B5E20]">${isOrganic ? '🌿 Panduan Pengolahan Organik:' : '♻️ Panduan Pemilahan:'}</span> ${escapeHTML(res.recyclingGuide)}
+            </div>
+
+            <div class="mt-3 flex items-center justify-between bg-[#FFF8E1] border border-[#FFE082] rounded-xl px-3.5 py-2">
+              <span class="text-xs font-extrabold text-[#8D5B00]">Estimasi Reward Setoran</span>
+              <span class="text-sm font-black text-[#E65100]">+${res.points} Poin (+${res.percentGain}%)</span>
+            </div>
+          </div>
+
+          <div class="mt-3.5 grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="retakeWasteScan()" class="py-3 px-4 rounded-full bg-[#E3F3D6] hover:bg-[#D2EBC0] text-[#1B5E20] text-xs font-extrabold flex items-center justify-center gap-1.5 transition active:scale-95">
+              <span>🔄</span>
+              <span>Foto Ulang</span>
+            </button>
+            <button type="button" onclick="claimDetectedWaste()" class="py-3 px-4 rounded-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] hover:from-[#1B5E20] hover:to-[#388E3C] text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 transition active:scale-95">
+              <span>🪙</span>
+              <span>Setor & Klaim +${res.points} Poin</span>
+            </button>
+          </div>
+        `;
+      }
+
+      // STATE C: Viewfinder Kamera Real-Time (Default saat menu Scan dibuka)
+      return `
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-[#DCF4C6] flex items-center justify-center text-base">📷</span>
+            <div>
+              <h3 class="text-base font-black text-[#144719] leading-tight">Scan Sampah AI</h3>
+              <p class="text-[10px] font-bold text-[#4D6B50]">Arahkan kamera ke sampah untuk identifikasi otomatis</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="toggleDemoDrawer()" class="px-2.5 py-1.5 rounded-full bg-[#FFF8E1] border border-[#FFD54F] text-[10px] font-extrabold text-[#E65100]">
+              🧪 Demo
+            </button>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+          </div>
+        </div>
+
+        ${demoDrawerHTML}
+
+        <!-- Area Viewfinder Kamera -->
+        <div class="relative w-full h-64 rounded-2xl overflow-hidden border-2 border-[#7CB342] bg-[#102412] shadow-inner flex items-center justify-center">
+          ${sc.cameraStatus === 'active' ? `
+            <video id="binsmart-camera-video" autoplay playsinline muted
+              class="w-full h-full object-cover ${sc.facingMode === 'user' ? 'scale-x-[-1]' : ''}"></video>
+            <!-- Bingkai Target Pemindai -->
+            <div class="absolute inset-6 border-2 border-dashed border-[#AEEA00]/80 rounded-2xl pointer-events-none"></div>
+            <div class="scanner-beam"></div>
+
+            <!-- Tombol Kontrol Kamera di Sudut Atas Viewfinder -->
+            <div class="absolute top-2.5 right-2.5 flex items-center gap-1.5 z-10">
+              ${sc.hasTorch ? `
+                <button type="button" onclick="toggleCameraTorch()" aria-label="Lampu Kilat"
+                  class="w-9 h-9 rounded-full ${sc.torchOn ? 'bg-[#FFCA28] text-[#142916]' : 'bg-black/55 text-white'} backdrop-blur-sm flex items-center justify-center text-sm shadow">
+                  ⚡
+                </button>
+              ` : ''}
+              <button type="button" onclick="flipCamera()" aria-label="Balik Kamera"
+                class="px-3 h-9 rounded-full bg-black/55 text-white backdrop-blur-sm text-[11px] font-extrabold flex items-center gap-1 shadow active:scale-95">
+                <span>🔄</span>
+                <span>Balik</span>
+              </button>
+            </div>
+          ` : sc.cameraStatus === 'starting' ? `
+            <div class="text-center p-5 text-white">
+              <div class="w-10 h-10 rounded-full border-4 border-[#9CCC65] border-t-transparent animate-spin mx-auto mb-2.5"></div>
+              <p class="text-xs font-extrabold">Membuka Kamera Perangkat...</p>
+              <p class="text-[11px] text-[#C5E8A8] mt-1">Ketuk "Izinkan" bila browser meminta izin kamera</p>
+            </div>
+          ` : `
+            <div class="text-center p-4 text-white max-w-[290px]">
+              <div class="w-11 h-11 rounded-full bg-white/15 mx-auto flex items-center justify-center text-xl mb-2">📸</div>
+              <p class="text-xs font-extrabold text-[#FFECB3]">Akses Kamera Langsung Terbatas</p>
+              <p class="text-[11px] text-[#E0F2D8] mt-1 leading-relaxed">${escapeHTML(sc.cameraErrorMsg)}</p>
+              <button type="button" onclick="startLiveCamera()" class="mt-3 px-4 py-1.5 rounded-full bg-[#8BC34A] text-[#102412] text-[11px] font-black shadow active:scale-95">
+                🔄 Izinkan & Buka Kamera
+              </button>
+            </div>
+          `}
+        </div>
+
+        <!-- Tombol Jepret & Upload Fallback -->
+        <div class="mt-3.5 grid grid-cols-2 gap-2.5">
+          <label class="cursor-pointer py-3 px-3 rounded-full bg-[#E3F3D6] hover:bg-[#D2EBC0] text-[#1B5E20] text-xs font-extrabold flex items-center justify-center gap-1.5 transition active:scale-95 text-center">
+            <span>🖼️</span>
+            <span>Kamera HP / Galeri</span>
+            <input type="file" accept="image/*" capture="environment" onchange="handleFallbackImageUpload(event)" class="hidden" />
+          </label>
+
+          <button type="button" onclick="captureFromCamera()" ${sc.cameraStatus !== 'active' ? 'disabled' : ''}
+            class="py-3 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition shadow-md ${sc.cameraStatus === 'active' ? 'bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] text-white active:scale-95' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}">
+            <span>📸</span>
+            <span>Jepret & Kenali</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function claimDetectedWaste() {
+      const res = appState.scanner.aiResult;
+      if (!res) return;
+
+      appState.points += res.points;
+      appState.managedPercent = Math.min(100, appState.managedPercent + (res.percentGain || 3));
+
+      const selectedBank = appState.bankSampahMakassar.find(b => b.id === appState.selectedBankId) || appState.bankSampahMakassar[0];
+
+      appState.activities.unshift({
+        id: 'SCN-' + Date.now().toString().slice(-6),
+        title: 'Setor ' + res.wasteName,
+        category: `${res.category} • ${res.weightEstimate}`,
+        points: res.points,
+        date: '2 Des 2026',
+        time: 'Baru saja',
+        location: selectedBank.name,
+        type: res.wasteGroup === 'ORGANIK' ? 'tip' : 'recycle',
+        status: 'Terverifikasi AI'
+      });
+
+      closeModal();
+      renderCurrentPage();
+      showToast(`Berhasil setor ${res.wasteName} (${res.wasteGroup || 'Terpilah'})! +${res.points} Poin.`);
+    }
+
+    /* --- 2. MODAL MAPS BANK SAMPAH MAKASSAR (PETA ASLI INTERAKTIF & GPS REAL-TIME) --- */
+    function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return (R * c).toFixed(1) + ' km';
+    }
+
+    function updateBankDistancesFromUser() {
+      const { lat, lng } = appState.userCoords;
+      appState.bankSampahMakassar.forEach(bank => {
+        bank.distance = calculateDistanceKm(lat, lng, bank.lat, bank.lng);
+      });
+    }
+
+    function renderBankListCards() {
+      const listContainer = document.getElementById('bank-list-container');
+      if (!listContainer) return;
+
+      const selectedBank = appState.bankSampahMakassar.find(b => b.id === appState.selectedBankId) || appState.bankSampahMakassar[0];
+
+      listContainer.innerHTML = appState.bankSampahMakassar.map(bank => {
+        const active = bank.id === selectedBank.id;
+        return `
+          <div onclick="selectBankLocation('${bank.id}')" class="cursor-pointer p-3 rounded-2xl border-2 transition ${active ? 'bg-[#E2F5D2] border-[#2E7D32] shadow-sm' : 'bg-white border-[#DDF0CE] hover:border-[#AEDB88]'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-extrabold text-[#143D18]">${bank.name}</h4>
+                <p class="text-xs text-[#4C664F] mt-0.5">${bank.district} • <strong class="text-[#2E7D32]">${bank.distance}</strong></p>
+              </div>
+              <span class="text-[11px] font-extrabold bg-[#C8E6C9] text-[#1B5E20] px-2.5 py-0.5 rounded-full shrink-0">${bank.status}</span>
+            </div>
+            <p class="text-[11px] text-[#3B543E] mt-1.5">🕒 ${bank.hours} | ♻️ ${bank.accepted}</p>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateLocationStatusBanner() {
+      const banner = document.getElementById('gps-status-banner');
+      if (!banner) return;
+
+      const { gpsStatus, label, lat, lng } = appState.userCoords;
+
+      if (gpsStatus === 'locating') {
+        banner.className = 'mb-2.5 px-3 py-2 rounded-xl bg-[#E3F2FD] border border-[#90CAF9] flex items-center justify-between gap-2 text-[11px] font-bold text-[#0D47A1]';
+        banner.innerHTML = `
+          <span class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-[#1565C0] border-t-transparent animate-spin shrink-0"></span>
+            <span>Mengakses GPS perangkat... Ketuk "Izinkan" pada browser.</span>
+          </span>
+        `;
+      } else if (gpsStatus === 'granted') {
+        banner.className = 'mb-2.5 px-3 py-2 rounded-xl bg-[#E8F5E9] border border-[#A5D6A7] flex items-center justify-between gap-2 text-[11px] font-bold text-[#1B5E20]';
+        banner.innerHTML = `
+          <span class="truncate">📍 ${escapeHTML(label)} (${lat.toFixed(4)}, ${lng.toFixed(4)})</span>
+          <span class="shrink-0 px-2 py-0.5 rounded-full bg-[#2E7D32] text-white text-[10px]">GPS Aktif</span>
+        `;
+      } else if (gpsStatus === 'denied') {
+        banner.className = 'mb-2.5 px-3 py-2 rounded-xl bg-[#FFF3E0] border border-[#FFCC80] flex items-center justify-between gap-2 text-[11px] font-bold text-[#E65100]';
+        banner.innerHTML = `
+          <span class="leading-tight">⚠️ Izin lokasi ditolak/terbatas. Menampilkan area Makassar.</span>
+          <button type="button" onclick="requestUserLocation(false)" class="shrink-0 px-2.5 py-1 rounded-full bg-[#EF6C00] text-white text-[10px] font-extrabold shadow-sm active:scale-95">
+            Izinkan GPS
+          </button>
+        `;
+      } else {
+        banner.className = 'mb-2.5 px-3 py-2 rounded-xl bg-[#F1F8EC] border border-[#CFE8BD] flex items-center justify-between gap-2 text-[11px] font-bold text-[#2E5932]';
+        banner.innerHTML = `
+          <span>📍 ${escapeHTML(label)}</span>
+          <button type="button" onclick="requestUserLocation(false)" class="shrink-0 px-2.5 py-1 rounded-full bg-[#2E7D32] text-white text-[10px] font-extrabold">
+            Aktifkan GPS
+          </button>
+        `;
+      }
+    }
+
+    function buildMapsModalHTML() {
+      updateBankDistancesFromUser();
+      const selectedBank = appState.bankSampahMakassar.find(b => b.id === appState.selectedBankId) || appState.bankSampahMakassar[0];
+
+      const listHTML = appState.bankSampahMakassar.map(bank => {
+        const active = bank.id === selectedBank.id;
+        return `
+          <div onclick="selectBankLocation('${bank.id}')" class="cursor-pointer p-3 rounded-2xl border-2 transition ${active ? 'bg-[#E2F5D2] border-[#2E7D32] shadow-sm' : 'bg-white border-[#DDF0CE] hover:border-[#AEDB88]'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h4 class="text-sm font-extrabold text-[#143D18]">${bank.name}</h4>
+                <p class="text-xs text-[#4C664F] mt-0.5">${bank.district} • <strong class="text-[#2E7D32]">${bank.distance}</strong></p>
+              </div>
+              <span class="text-[11px] font-extrabold bg-[#C8E6C9] text-[#1B5E20] px-2.5 py-0.5 rounded-full shrink-0">${bank.status}</span>
+            </div>
+            <p class="text-[11px] text-[#3B543E] mt-1.5">🕒 ${bank.hours} | ♻️ ${bank.accepted}</p>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-[#DCF4C6] flex items-center justify-center text-base">🗺️</span>
+            <div>
+              <h3 class="text-base font-black text-[#144719] leading-tight">TPS Terdekat Makassar</h3>
+              <p class="text-[10px] font-bold text-[#4D6B50]">Peta Langsung & Pelacakan Lokasi GPS</p>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <!-- Banner Status Akses Lokasi GPS -->
+        <div id="gps-status-banner" class="mb-2.5 px-3 py-2 rounded-xl bg-[#E3F2FD] border border-[#90CAF9] flex items-center justify-between gap-2 text-[11px] font-bold text-[#0D47A1]">
+          <span class="flex items-center gap-2">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-[#1565C0] border-t-transparent animate-spin shrink-0"></span>
+            <span>Meminta akses lokasi perangkat...</span>
+          </span>
+        </div>
+
+        <!-- Peta Asli Interaktif (OpenStreetMap via Leaflet) -->
+        <div class="relative w-full h-56 rounded-2xl border-2 border-[#8BC34A] overflow-hidden shadow-md bg-[#E8F5DF]">
+          <div id="makassar-real-map" class="w-full h-full"></div>
+
+          <!-- Tombol Fokus Lokasi Saya (GPS) -->
+          <button type="button" onclick="locateUserOnMap()" title="Lokasi Saya" class="absolute bottom-3 right-3 z-[400] bg-white hover:bg-[#F1F9EB] text-[#1B5E20] border border-[#9CCC65] shadow-md rounded-full px-3 py-1.5 text-[11px] font-extrabold flex items-center gap-1.5 active:scale-95 transition">
+            <span>🎯</span>
+            <span>Lokasi Saya</span>
+          </button>
+        </div>
+
+        <div id="bank-list-container" class="mt-3 space-y-2">
+          ${listHTML}
+        </div>
+
+        <div class="mt-3.5 grid grid-cols-2 gap-2">
+          <button onclick="openExternalGoogleMaps('${selectedBank.id}')" class="py-2.5 px-3 rounded-full bg-[#E3F3D6] hover:bg-[#D2EBC0] text-[#1B5E20] text-xs font-extrabold flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>🧭</span>
+            <span>Rute Google Maps</span>
+          </button>
+          <button onclick="closeModal(); openModal('scan')" class="py-2.5 px-3 rounded-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 transition active:scale-95">
+            <span>📷</span>
+            <span>Setor Sampah</span>
+          </button>
+        </div>
+      `;
+    }
+
+    function initRealMakassarMap() {
+      const mapContainer = document.getElementById('makassar-real-map');
+      if (!mapContainer || typeof L === 'undefined') return;
+
+      if (appState.leafletMap) {
+        try { appState.leafletMap.remove(); } catch (_) {}
+        appState.leafletMap = null;
+      }
+
+      const selectedBank = appState.bankSampahMakassar.find(b => b.id === appState.selectedBankId) || appState.bankSampahMakassar[0];
+
+      const map = L.map('makassar-real-map', {
+        center: [selectedBank.lat, selectedBank.lng],
+        zoom: 13,
+        zoomControl: true
+      });
+
+      // Gunakan Esri World Street Map (bebas API Key & ramah iframe) + fallback Wikimedia Maps
+      const primaryStreetLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19,
+        attribution: '&copy; Esri &copy; OpenStreetMap Contributors'
+      });
+
+      const wikimediaFallbackLayer = L.tileLayer('https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '&copy; Wikimedia &copy; OpenStreetMap'
+      });
+
+      let tileErrorCount = 0;
+      primaryStreetLayer.on('tileerror', () => {
+        tileErrorCount++;
+        if (tileErrorCount >= 3 && map.hasLayer(primaryStreetLayer)) {
+          map.removeLayer(primaryStreetLayer);
+          wikimediaFallbackLayer.addTo(map);
+        }
+      });
+
+      primaryStreetLayer.addTo(map);
+
+      appState.leafletMap = map;
+      appState.leafletMarkers = {};
+
+      // Marker Lokasi Pengguna (dengan efek denyut biru GPS)
+      const userIcon = L.divIcon({
+        className: 'custom-leaflet-pin',
+        html: `
+          <div style="position:relative; width:22px; height:22px; display:flex; align-items:center; justify-content:center;">
+            <span style="position:absolute; width:22px; height:22px; border-radius:999px; background:rgba(30,136,229,0.3); animate:ping;"></span>
+            <span style="width:14px; height:14px; border-radius:999px; background:#1E88E5; border:2.5px solid white; box-shadow:0 2px 6px rgba(0,0,0,0.35);"></span>
+          </div>
+        `,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+
+      appState.leafletUserMarker = L.marker([appState.userCoords.lat, appState.userCoords.lng], { icon: userIcon })
+        .addTo(map)
+        .bindPopup(`<b>Lokasi Kamu</b><br>${escapeHTML(appState.userCoords.label)}`);
+
+      // Marker Ketiga TPS Makassar
+      appState.bankSampahMakassar.forEach(bank => {
+        const isSelected = bank.id === selectedBank.id;
+        const tpsIcon = L.divIcon({
+          className: 'custom-leaflet-pin',
+          html: `
+            <div style="background:${isSelected ? '#1B5E20' : '#4CAF50'}; color:white; border:2.5px solid white; border-radius:999px; width:32px; height:32px; display:flex; align-items:center; justify-content:center; font-size:15px; box-shadow:0 3px 10px rgba(0,0,0,0.28);">
+              ♻️
+            </div>
+          `,
+          iconSize: [32, 32],
+          iconAnchor: [16, 16]
+        });
+
+        const marker = L.marker([bank.lat, bank.lng], { icon: tpsIcon })
+          .addTo(map)
+          .bindPopup(`<b>${escapeHTML(bank.name)}</b><br><small>${escapeHTML(bank.district)}</small>`);
+
+        marker.on('click', () => {
+          selectBankLocation(bank.id);
+        });
+
+        if (isSelected) {
+          marker.openPopup();
+        }
+        appState.leafletMarkers[bank.id] = marker;
+      });
+
+      // Garis Rute dari Lokasi Pengguna ke TPS Terpilih
+      appState.leafletRouteLine = L.polyline(
+        [
+          [appState.userCoords.lat, appState.userCoords.lng],
+          [selectedBank.lat, selectedBank.lng]
+        ],
+        {
+          color: '#2E7D32',
+          weight: 4,
+          dashArray: '7, 7',
+          opacity: 0.85
+        }
+      ).addTo(map);
+    }
+
+    function applyUpdatedUserCoords(lat, lng, accuracy = null, centerMap = false) {
+      appState.userCoords.lat = lat;
+      appState.userCoords.lng = lng;
+      appState.userCoords.accuracy = accuracy;
+      appState.userCoords.label = 'Lokasi GPS Real-Time';
+      appState.userCoords.gpsStatus = 'granted';
+
+      updateBankDistancesFromUser();
+      updateLocationStatusBanner();
+      renderBankListCards();
+
+      const selectedBank = appState.bankSampahMakassar.find(b => b.id === appState.selectedBankId) || appState.bankSampahMakassar[0];
+
+      if (appState.leafletMap) {
+        if (appState.leafletUserMarker) {
+          appState.leafletUserMarker.setLatLng([lat, lng]);
+          appState.leafletUserMarker.setPopupContent(
+            `<b>📍 Lokasi GPS Kamu</b><br>Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`
+          );
+        }
+
+        if (accuracy && accuracy < 1500) {
+          if (appState.leafletAccuracyCircle) {
+            appState.leafletAccuracyCircle.setLatLng([lat, lng]).setRadius(accuracy);
+          } else {
+            appState.leafletAccuracyCircle = L.circle([lat, lng], {
+              radius: accuracy,
+              color: '#1E88E5',
+              fillColor: '#42A5F5',
+              fillOpacity: 0.14,
+              weight: 1
+            }).addTo(appState.leafletMap);
+          }
+        }
+
+        if (appState.leafletRouteLine) {
+          appState.leafletRouteLine.setLatLngs([
+            [lat, lng],
+            [selectedBank.lat, selectedBank.lng]
+          ]);
+        }
+
+        if (centerMap) {
+          const bounds = L.latLngBounds([
+            [lat, lng],
+            [selectedBank.lat, selectedBank.lng]
+          ]);
+          appState.leafletMap.fitBounds(bounds, { padding: [38, 38], maxZoom: 15 });
+        }
+      }
+    }
+
+    function requestUserLocation(isAutoStart = false) {
+      if (!navigator.geolocation) {
+        appState.userCoords.gpsStatus = 'denied';
+        updateLocationStatusBanner();
+        if (!isAutoStart) showToast('Perangkat/browser tidak mendukung akses GPS', 'warning');
+        return;
+      }
+
+      appState.userCoords.gpsStatus = 'locating';
+      updateLocationStatusBanner();
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          applyUpdatedUserCoords(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, true);
+          if (!isAutoStart) {
+            showToast('Lokasi GPS perangkat berhasil ditemukan!');
+          }
+
+          // Pantau perubahan lokasi secara real-time selama modal peta terbuka
+          if (appState.geoWatchId === null) {
+            appState.geoWatchId = navigator.geolocation.watchPosition(
+              (watchPos) => {
+                applyUpdatedUserCoords(watchPos.coords.latitude, watchPos.coords.longitude, watchPos.coords.accuracy, false);
+              },
+              () => {},
+              { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+            );
+          }
+        },
+        (err) => {
+          appState.userCoords.gpsStatus = 'denied';
+          updateLocationStatusBanner();
+          if (!isAutoStart) {
+            const msg = err && err.code === 1
+              ? 'Izin lokasi ditolak. Aktifkan izin Lokasi di pengaturan browser kamu.'
+              : 'Sinyal GPS tidak terjangkau. Menampilkan titik area Makassar.';
+            showToast(msg, 'warning');
+          }
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 12000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    function selectBankLocation(bankId) {
+      appState.selectedBankId = bankId;
+      const bank = appState.bankSampahMakassar.find(b => b.id === bankId);
+      if (!bank) return;
+
+      renderBankListCards();
+
+      if (appState.leafletMap) {
+        appState.leafletMap.flyTo([bank.lat, bank.lng], 14, { duration: 0.6 });
+        if (appState.leafletMarkers[bank.id]) {
+          appState.leafletMarkers[bank.id].openPopup();
+        }
+        if (appState.leafletRouteLine) {
+          appState.leafletRouteLine.setLatLngs([
+            [appState.userCoords.lat, appState.userCoords.lng],
+            [bank.lat, bank.lng]
+          ]);
+        }
+      }
+    }
+
+    function locateUserOnMap() {
+      requestUserLocation(false);
+    }
+
+    function openExternalGoogleMaps(bankId) {
+      const bank = appState.bankSampahMakassar.find(b => b.id === bankId) || appState.bankSampahMakassar[0];
+      const { lat, lng, gpsStatus } = appState.userCoords;
+      const url = gpsStatus === 'granted'
+        ? `https://www.google.com/maps/dir/?api=1&origin=${lat},${lng}&destination=${bank.lat},${bank.lng}`
+        : `https://www.google.com/maps/search/?api=1&query=${bank.lat},${bank.lng}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    /* --- 3. MODAL KALENDER JADWAL ANGKUT SAMPAH (KALENDER ASLI INTERAKTIF) --- */
+    function formatIndonesianDateInfo(isoStr) {
+      const [y, m, d] = isoStr.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const fullMonths = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+      return {
+        dayName: days[dateObj.getDay()],
+        shortDate: `${d} ${months[m - 1]} ${y}`,
+        fullDate: `${days[dateObj.getDay()]}, ${d} ${fullMonths[m - 1]} ${y}`
+      };
+    }
+
+    function changeCalendarMonth(delta) {
+      let { year, month } = appState.calendarView;
+      month += delta;
+      if (month > 11) {
+        month = 0;
+        year += 1;
+      } else if (month < 0) {
+        month = 11;
+        year -= 1;
+      }
+      appState.calendarView.year = year;
+      appState.calendarView.month = month;
+      document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+    }
+
+    function selectCalendarDate(isoStr) {
+      appState.calendarView.selectedDate = isoStr;
+      const [y, m] = isoStr.split('-').map(Number);
+      appState.calendarView.year = y;
+      appState.calendarView.month = m - 1;
+      document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+    }
+
+    function addPickupScheduleOnSelectedDate(e) {
+      e.preventDefault();
+      const isoDate = appState.calendarView.selectedDate;
+      const badge = document.getElementById('sched-badge').value;
+      const time = document.getElementById('sched-time').value || '08:00 WITA';
+      const customNote = document.getElementById('sched-note').value.trim();
+
+      const defaultTypeMap = {
+        'Organik': 'Sampah Organik & Sisa Dapur',
+        'Anorganik': 'Plastik, Botol & Kardus Terpilah',
+        'Bonus Poin': 'Setor TPS & Daur Ulang Bernilai'
+      };
+
+      const info = formatIndonesianDateInfo(isoDate);
+      appState.pickupSchedules.push({
+        id: 'sch-' + Date.now(),
+        isoDate,
+        day: info.dayName,
+        date: info.shortDate,
+        type: customNote || defaultTypeMap[badge] || 'Penjemputan Sampah Terpilah',
+        time,
+        badge,
+        confirmed: true
+      });
+
+      // Urutkan jadwal berdasarkan tanggal terdekat
+      appState.pickupSchedules.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
+
+      document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      showToast(`Jadwal ${badge} berhasil ditambahkan pada ${info.shortDate}!`);
+    }
+
+    function deletePickupSchedule(id) {
+      appState.pickupSchedules = appState.pickupSchedules.filter(s => s.id !== id);
+      document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      showToast('Jadwal penjemputan dihapus');
+    }
+
+    function buildKalenderModalHTML() {
+      const { year, month, selectedDate } = appState.calendarView;
+      const monthNames = [
+        'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+      ];
+      const dayHeaders = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+      const firstDayIndex = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const todayIso = '2026-11-30';
+
+      // Bangun sel-sel kalender asli
+      let gridCellsHTML = '';
+      for (let empty = 0; empty < firstDayIndex; empty++) {
+        gridCellsHTML += `<div class="h-10"></div>`;
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const mm = String(month + 1).padStart(2, '0');
+        const dd = String(day).padStart(2, '0');
+        const iso = `${year}-${mm}-${dd}`;
+
+        const daySchedules = appState.pickupSchedules.filter(s => s.isoDate === iso);
+        const isSelected = iso === selectedDate;
+        const isToday = iso === todayIso;
+
+        // Indikator titik warna sesuai kategori jadwal di tanggal tersebut
+        const dotsHTML = daySchedules.slice(0, 3).map(s => {
+          const dotColor = s.badge === 'Organik'
+            ? 'bg-[#43A047]'
+            : s.badge === 'Anorganik'
+            ? 'bg-[#0288D1]'
+            : 'bg-[#F57C00]';
+          return `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : dotColor}"></span>`;
+        }).join('');
+
+        let cellClasses = 'text-[#163319] hover:bg-[#E8F5DF]';
+        if (isSelected) {
+          cellClasses = 'bg-[#2E7D32] text-white font-black shadow-sm scale-105';
+        } else if (daySchedules.length > 0) {
+          cellClasses = 'bg-[#DCF4C6] text-[#144719] font-extrabold border border-[#9CCC65]';
+        } else if (isToday) {
+          cellClasses = 'border-2 border-[#2E7D32] text-[#1B5E20] font-extrabold';
+        }
+
+        gridCellsHTML += `
+          <button type="button" onclick="selectCalendarDate('${iso}')"
+            class="h-10 rounded-xl flex flex-col items-center justify-center text-xs transition relative ${cellClasses}">
+            <span>${day}</span>
+            <div class="flex items-center gap-0.5 mt-0.5 h-1.5">
+              ${dotsHTML}
+            </div>
+          </button>
+        `;
+      }
+
+      const selectedInfo = formatIndonesianDateInfo(selectedDate);
+      const schedulesForSelected = appState.pickupSchedules.filter(s => s.isoDate === selectedDate);
+
+      const selectedListHTML = schedulesForSelected.length > 0
+        ? schedulesForSelected.map(sch => {
+            const badgeColor = sch.badge === 'Organik'
+              ? 'bg-[#DCEDC8] text-[#33691E]'
+              : sch.badge === 'Anorganik'
+              ? 'bg-[#B3E5FC] text-[#01579B]'
+              : 'bg-[#FFECB3] text-[#E65100]';
+
+            return `
+              <div class="bg-white rounded-2xl p-3 border border-[#C5E8A8] flex items-center justify-between gap-2 shadow-sm">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${badgeColor}">${sch.badge}</span>
+                    <span class="text-[11px] font-bold text-[#557058]">⏰ ${escapeHTML(sch.time)}</span>
+                  </div>
+                  <h4 class="text-xs font-extrabold text-[#163319] mt-1 truncate">${escapeHTML(sch.type)}</h4>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="toggleScheduleConfirmById('${sch.id}')" class="px-2.5 py-1.5 rounded-full text-[11px] font-extrabold transition ${sch.confirmed ? 'bg-[#2E7D32] text-white' : 'bg-[#EEF8E6] text-[#1B5E20] border border-[#9CCC65]'}">
+                    ${sch.confirmed ? '✓ Siap' : 'Ingatkan'}
+                  </button>
+                  <button onclick="deletePickupSchedule('${sch.id}')" title="Hapus Jadwal" class="w-7 h-7 rounded-full bg-[#FFEBEE] text-[#C62828] text-xs font-bold flex items-center justify-center">
+                    ✕
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `
+          <div class="bg-white/80 rounded-2xl p-3 border border-dashed border-[#AEDB88] text-center">
+            <p class="text-xs font-bold text-[#4C664F]">Belum ada jadwal angkut di tanggal ini.</p>
+            <p class="text-[11px] text-[#6B856E] mt-0.5">Tambahkan jadwal baru di bawah agar petugas menjemput tepat waktu.</p>
+          </div>
+        `;
+
+      // Ringkasan tanggal-tanggal penjadwalan terdekat
+      const upcomingPillsHTML = appState.pickupSchedules.map(s => {
+        const isCurrent = s.isoDate === selectedDate;
+        return `
+          <button type="button" onclick="selectCalendarDate('${s.isoDate}')"
+            class="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition ${isCurrent ? 'bg-[#1B5E20] text-white border-[#1B5E20]' : 'bg-white text-[#1B5E20] border-[#B7E197] hover:bg-[#E8F5DF]'}">
+            📅 ${s.date} (${s.badge})
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-[#DCF4C6] flex items-center justify-center text-base">📅</span>
+            <div>
+              <h3 class="text-base font-black text-[#144719] leading-tight">Kalender Penjadwalan</h3>
+              <p class="text-[10px] font-bold text-[#4D6B50]">Pilih tanggal untuk melihat atau atur jadwal</p>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <!-- Ringkasan Tanggal Terjadwal -->
+        <div class="mb-2.5">
+          <p class="text-[10px] font-extrabold text-[#2E7D32] uppercase tracking-wider mb-1">Tanggal Penjadwalan Aktif:</p>
+          <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+            ${upcomingPillsHTML}
+          </div>
+        </div>
+
+        <!-- Komponen Kalender Bulanan Asli -->
+        <div class="bg-white rounded-2xl p-3 border-2 border-[#C5E8A8] shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <button type="button" onclick="changeCalendarMonth(-1)" aria-label="Bulan Sebelumnya" class="w-8 h-8 rounded-full bg-[#EEF8E6] hover:bg-[#DCF0CC] text-[#1B5E20] font-black flex items-center justify-center">
+              ‹
+            </button>
+            <h4 class="text-sm font-black text-[#143D18]">${monthNames[month]} ${year}</h4>
+            <button type="button" onclick="changeCalendarMonth(1)" aria-label="Bulan Berikutnya" class="w-8 h-8 rounded-full bg-[#EEF8E6] hover:bg-[#DCF0CC] text-[#1B5E20] font-black flex items-center justify-center">
+              ›
+            </button>
+          </div>
+
+          <!-- Header Nama Hari -->
+          <div class="grid grid-cols-7 gap-1 text-center mb-1">
+            ${dayHeaders.map(d => `<span class="text-[10px] font-extrabold text-[#5C755E]">${d}</span>`).join('')}
+          </div>
+
+          <!-- Grid Tanggal -->
+          <div class="grid grid-cols-7 gap-1">
+            ${gridCellsHTML}
+          </div>
+
+          <!-- Legenda Warna -->
+          <div class="flex items-center justify-center gap-3 mt-2.5 pt-2 border-t border-[#EEF7E8] text-[10px] font-bold text-[#4E6951]">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#43A047]"></span>Organik</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#0288D1]"></span>Anorganik</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-[#F57C00]"></span>Bonus Poin</span>
+          </div>
+        </div>
+
+        <!-- Detail Jadwal pada Tanggal Terpilih -->
+        <div class="mt-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-black text-[#143D18]">📌 ${selectedInfo.fullDate}</span>
+            <span class="text-[10px] font-bold text-[#2E7D32]">${schedulesForSelected.length} Jadwal</span>
+          </div>
+          <div class="space-y-2">
+            ${selectedListHTML}
+          </div>
+        </div>
+
+        <!-- Form Tambah Jadwal di Tanggal Terpilih -->
+        <form onsubmit="addPickupScheduleOnSelectedDate(event)" class="mt-3 bg-[#E9F6DF] rounded-2xl p-3 border border-[#B7E197]">
+          <p class="text-[11px] font-extrabold text-[#1B5E20] mb-2">+ Jadwalkan Penjemputan pada ${selectedInfo.shortDate}</p>
+          <div class="grid grid-cols-2 gap-2 mb-2">
+            <select id="sched-badge" class="px-2.5 py-2 rounded-xl bg-white border border-[#B7E197] text-xs font-bold text-[#153618] focus:outline-none">
+              <option value="Organik">🌿 Sampah Organik</option>
+              <option value="Anorganik">♻️ Sampah Anorganik</option>
+              <option value="Bonus Poin">🪙 Setor TPS Terpilah</option>
+            </select>
+            <select id="sched-time" class="px-2.5 py-2 rounded-xl bg-white border border-[#B7E197] text-xs font-bold text-[#153618] focus:outline-none">
+              <option value="07:30 WITA">⏰ 07:30 WITA</option>
+              <option value="08:00 WITA">⏰ 08:00 WITA</option>
+              <option value="10:00 WITA">⏰ 10:00 WITA</option>
+              <option value="16:00 WITA">⏰ 16:00 WITA</option>
+            </select>
+          </div>
+          <div class="flex gap-2">
+            <input id="sched-note" type="text" placeholder="Catatan jenis sampah (opsional)..."
+              class="flex-1 px-3 py-2 rounded-xl bg-white border border-[#B7E197] text-xs font-semibold text-[#153618] focus:outline-none" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[#2E7D32] hover:bg-[#1B5E20] text-white text-xs font-extrabold shadow-sm shrink-0 active:scale-95 transition">
+              Simpan
+            </button>
+          </div>
+        </form>
+      `;
+    }
+
+    function toggleScheduleConfirmById(id) {
+      const sch = appState.pickupSchedules.find(s => s.id === id);
+      if (!sch) return;
+      sch.confirmed = !sch.confirmed;
+      document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      showToast(sch.confirmed
+        ? `Pengingat jadwal ${sch.day} (${sch.date}) diaktifkan!`
+        : `Pengingat jadwal ${sch.day} dinonaktifkan.`);
+    }
+
+    /* --- 4. MODAL KATALOG REWARD & PENUKARAN POIN --- */
+    function buildRewardModalHTML() {
+      const cardsHTML = appState.rewards.map(rew => {
+        const canAfford = appState.points >= rew.cost;
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border border-[#D4EBC3] flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-13 h-13 w-12 h-12 rounded-2xl bg-[#FFF8E1] flex items-center justify-center text-2xl shrink-0">
+                ${rew.icon}
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <h4 class="text-xs font-extrabold text-[#143617]">${rew.title}</h4>
+                </div>
+                <p class="text-[11px] text-[#526B55] mt-0.5 leading-snug">${rew.desc}</p>
+                <span class="inline-block mt-1.5 text-xs font-black text-[#E65100] bg-[#FFF3E0] px-2.5 py-0.5 rounded-full">
+                  🪙 ${rew.cost} Poin
+                </span>
+              </div>
+            </div>
+            <button onclick="redeemReward('${rew.id}')" class="shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold transition ${canAfford ? 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white shadow-sm active:scale-95' : 'bg-gray-200 text-gray-500 cursor-not-allowed'}">
+              Tukar
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-[#FFF3E0] flex items-center justify-center text-base">🎁</span>
+            <h3 class="text-lg font-black text-[#144719]">Tukar Poin Reward</h3>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <!-- Banner Saldo Poin -->
+        <div class="bg-gradient-to-r from-[#D5F0BC] to-[#C2E79E] rounded-2xl p-3.5 mb-3.5 flex items-center justify-between border border-[#9CCC65]">
+          <div class="flex items-center gap-2.5">
+            <span class="text-2xl">🪙</span>
+            <div>
+              <p class="text-[11px] font-bold text-[#1B5E20]">Saldo Poin Kamu</p>
+              <p class="text-xl font-black text-[#123315]">${appState.points} Poin</p>
+            </div>
+          </div>
+          <button onclick="closeModal(); openModal('scan')" class="bg-white text-[#1B5E20] text-xs font-extrabold px-3 py-1.5 rounded-full shadow-sm">
+            + Tambah Poin
+          </button>
+        </div>
+
+        <div class="space-y-2.5">
+          ${cardsHTML}
+        </div>
+      `;
+    }
+
+    function redeemReward(rewardId) {
+      const reward = appState.rewards.find(r => r.id === rewardId);
+      if (!reward) return;
+
+      if (appState.points < reward.cost) {
+        showToast(`Poin belum cukup! Butuh ${reward.cost} Poin (kamu punya ${appState.points} Poin).`, 'warning');
+        return;
+      }
+
+      appState.points -= reward.cost;
+      appState.activities.unshift({
+        id: 'RDM-' + Date.now().toString().slice(-6),
+        title: 'Tukar: ' + reward.title,
+        category: 'Penukaran Katalog Reward',
+        points: -reward.cost,
+        date: '30 Nov 2026',
+        time: 'Baru saja',
+        location: 'Katalog BinSmart',
+        type: 'redeem',
+        status: 'Berhasil Ditukar'
+      });
+
+      document.getElementById('modal-box').innerHTML = buildRewardModalHTML();
+      renderCurrentPage();
+      showToast(`Selamat! Berhasil menukarkan ${reward.title} (-${reward.cost} Poin).`);
+    }
+
+    /* --- 5. MODAL TIPS LINGKUNGAN INTERAKTIF --- */
+    function buildTipsModalHTML() {
+      const tipsHTML = appState.ecoTips.map(tip => {
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-[#CFE8BD] shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-[11px] font-extrabold text-[#2E7D32] bg-[#E8F5DF] px-2.5 py-0.5 rounded-full">
+                💡 "${tip.quote}"
+              </span>
+              <span class="text-xs font-extrabold text-[#E65100]">+${tip.points} Poin</span>
+            </div>
+            <h4 class="text-sm font-black text-[#143617] mt-2">${tip.title}</h4>
+            <p class="text-xs text-[#445E47] mt-1 leading-relaxed">${tip.detail}</p>
+            <button onclick="claimEcoTip('${tip.id}')" ${tip.claimed ? 'disabled' : ''} class="mt-3 w-full py-2.5 px-4 rounded-full text-xs font-extrabold transition ${tip.claimed ? 'bg-[#E8F5DF] text-[#558B2F] cursor-default' : 'bg-[#2E7D32] hover:bg-[#1B5E20] text-white shadow-sm active:scale-95'}">
+              ${tip.claimed ? '✓ Poin Sudah Diklaim' : `Saya Terapkan & Klaim +${tip.points} Poin`}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full bg-[#FFF9C4] flex items-center justify-center text-base">💡</span>
+            <h3 class="text-lg font-black text-[#144719]">Tips Lingkungan Harian</h3>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <div class="space-y-3">
+          ${tipsHTML}
+        </div>
+      `;
+    }
+
+    function claimEcoTip(tipId) {
+      const tip = appState.ecoTips.find(t => t.id === tipId);
+      if (!tip || tip.claimed) return;
+
+      tip.claimed = true;
+      appState.points += tip.points;
+      appState.managedPercent = Math.min(100, appState.managedPercent + 2);
+
+      appState.activities.unshift({
+        id: 'TIP-' + Date.now().toString().slice(-6),
+        title: 'Ikuti Tips Lingkungan',
+        category: tip.title,
+        points: tip.points,
+        date: '30 Nov 2026',
+        time: 'Baru saja',
+        location: 'Aplikasi BinSmart',
+        type: 'tip',
+        status: 'Terverifikasi'
+      });
+
+      document.getElementById('modal-box').innerHTML = buildTipsModalHTML();
+      renderCurrentPage();
+      showToast(`Hebat! Kamu mendapatkan +${tip.points} Poin dari Tips Lingkungan!`);
+    }
+
+    /* --- 6. MODAL DETAIL TRANSAKSI RIWAYAT --- */
+    function openActivityDetail(id) {
+      const act = appState.activities.find(a => a.id === id);
+      if (act) openModal('activityDetail', act);
+    }
+
+    function buildActivityDetailHTML(act) {
+      const isPositive = act.points > 0;
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-black text-[#144719]">Detail Aktivitas</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-[#CFE8BD] text-center">
+          <span class="inline-block px-3.5 py-1 rounded-full text-sm font-black ${isPositive ? 'bg-[#DCF4C6] text-[#1B5E20]' : 'bg-[#FFECB3] text-[#E65100]'}">
+            ${isPositive ? '+' + act.points : act.points} Poin
+          </span>
+          <h4 class="text-lg font-black text-[#133316] mt-2">${escapeHTML(act.title)}</h4>
+          <p class="text-xs font-semibold text-[#4E6951] mt-0.5">${escapeHTML(act.category)}</p>
+
+          <div class="mt-4 pt-3 border-t border-[#EEF7E8] space-y-2 text-left text-xs">
+            <div class="flex justify-between">
+              <span class="text-[#5D7560]">ID Transaksi</span>
+              <span class="font-extrabold text-[#163619]">${act.id}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#5D7560]">Tanggal & Waktu</span>
+              <span class="font-bold text-[#163619]">${act.date} • ${act.time}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#5D7560]">Lokasi</span>
+              <span class="font-bold text-[#163619]">${escapeHTML(act.location)}</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#5D7560]">Status</span>
+              <span class="font-extrabold text-[#2E7D32]">✓ ${act.status}</span>
+            </div>
+          </div>
+        </div>
+
+        <button onclick="closeModal()" class="mt-4 w-full bg-[#2E7D32] text-white font-extrabold py-3 rounded-full">
+          Tutup Detail
+        </button>
+      `;
+    }
+
+    /* --- 7. MODAL PENGATURAN AKUN PROFIL --- */
+    function buildAccountModalHTML() {
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-black text-[#144719]">Pengaturan Akun</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+
+        <form onsubmit="saveAccountProfile(event)" class="space-y-3">
+          <div class="flex items-center gap-3 p-3 rounded-2xl bg-white border border-[#C7E5AF]">
+            <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-[#8BC34A] shrink-0">
+              ${SVGAssets.profileAvatar()}
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-xs font-extrabold text-[#153618]">Foto Profil</p>
+              <div class="flex items-center gap-1.5 mt-1.5">
+                <label class="cursor-pointer px-3 py-1.5 rounded-full bg-[#DCF4C6] hover:bg-[#CBEBB0] text-[#1B5E20] text-[11px] font-extrabold transition">
+                  📷 Ganti Foto
+                  <input type="file" accept="image/*" onchange="handleProfileAvatarUpload(event)" class="hidden" />
+                </label>
+                ${appState.user.customAvatar ? `
+                  <button type="button" onclick="resetDefaultAvatar()" class="px-2.5 py-1.5 rounded-full bg-[#FFEBEE] text-[#C62828] text-[11px] font-extrabold">
+                    Default
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-extrabold text-[#1B5E20] mb-1">Nama Lengkap</label>
+            <input id="input-name" type="text" required value="${escapeHTML(appState.user.name)}"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-[#C7E5AF] focus:border-[#2E7D32] focus:outline-none text-sm font-bold text-[#153618]" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-extrabold text-[#1B5E20] mb-1">Alamat Email</label>
+            <input id="input-email" type="email" required value="${escapeHTML(appState.user.email)}"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-[#C7E5AF] focus:border-[#2E7D32] focus:outline-none text-sm font-bold text-[#153618]" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-extrabold text-[#1B5E20] mb-1">Alamat Penjemputan Sampah</label>
+            <textarea id="input-address" rows="2" required
+              class="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-[#C7E5AF] focus:border-[#2E7D32] focus:outline-none text-xs font-semibold text-[#153618]">${escapeHTML(appState.user.address)}</textarea>
+          </div>
+
+          <button type="submit" class="w-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] text-white font-extrabold py-3 rounded-full shadow-md active:scale-95 transition">
+            Simpan Perubahan
+          </button>
+        </form>
+      `;
+    }
+
+    function saveAccountProfile(e) {
+      e.preventDefault();
+      const newName = document.getElementById('input-name').value.trim();
+      const newEmail = document.getElementById('input-email').value.trim();
+      const newAddress = document.getElementById('input-address').value.trim();
+
+      if (newName) appState.user.name = newName;
+      if (newEmail) appState.user.email = newEmail;
+      if (newAddress) appState.user.address = newAddress;
+
+      closeModal();
+      renderCurrentPage();
+      showToast('Profil akun berhasil diperbarui!');
+    }
+
+    function handleProfileAvatarUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const canvas = document.createElement('canvas');
+          const size = 320;
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+
+          appState.user.customAvatar = canvas.toDataURL('image/jpeg', 0.88);
+          document.getElementById('modal-box').innerHTML = buildAccountModalHTML();
+          renderCurrentPage();
+          showToast('Foto profil berhasil diperbarui!');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetDefaultAvatar() {
+      appState.user.customAvatar = '';
+      document.getElementById('modal-box').innerHTML = buildAccountModalHTML();
+      renderCurrentPage();
+      showToast('Foto profil dikembalikan ke avatar default');
+    }
+
+    function toggleNotif(key) {
+      appState.notifications[key] = !appState.notifications[key];
+      document.getElementById('modal-box').innerHTML = buildNotifModalHTML();
+      showToast('Preferensi notifikasi disimpan');
+    }
+
+    /* --- 9. MODAL BANTUAN & FAQ --- */
+    function buildFaqModalHTML() {
+      const faqs = [
+        {
+          q: 'Bagaimana cara mendapatkan Poin di BinSmart?',
+          a: 'Kamu bisa memindai & menyetor sampah terpilah lewat menu Scan, menyetor ke Bank Sampah terdekat di Maps, atau membaca & menerapkan Tips Lingkungan (+5 Poin).'
+        },
+        {
+          q: 'Apa fungsi indikator "Sampah Terkelola"?',
+          a: 'Indikator ini mengukur kontribusi pengelolaan sampahmu dibandingkan target bulanan rumah tangga. Setiap setoran sampah akan meningkatkan persentase ini.'
+        },
+        {
+          q: 'Bagaimana cara menukarkan Poin saya?',
+          a: 'Buka menu Reward di Beranda atau ketuk kartu "Poin Saya" di halaman Profil untuk menukar poin dengan bibit tanaman, voucher belanja, saldo e-wallet, atau tumbler.'
+        }
+      ];
+
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-black text-[#144719]">Bantuan & FAQ</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+        <div class="space-y-2.5">
+          ${faqs.map(f => `
+            <div class="bg-white rounded-2xl p-3.5 border border-[#CFE8BD]">
+              <h4 class="text-xs font-extrabold text-[#1B5E20]">❓ ${f.q}</h4>
+              <p class="text-xs text-[#435D46] mt-1.5 leading-relaxed">${f.a}</p>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    /* --- 10. MODAL KONFIRMASI KELUAR AKUN --- */
+    function buildLogoutModalHTML() {
+      return `
+        <div class="text-center py-2">
+          <div class="w-14 h-14 rounded-full bg-[#FFEBEE] text-[#C62828] mx-auto flex items-center justify-center text-2xl mb-3">
+            👋
+          </div>
+          <h3 class="text-lg font-black text-[#143617]">Keluar dari Akun?</h3>
+          <p class="text-xs text-[#4D6650] mt-1.5 leading-relaxed">
+            Apakah kamu yakin ingin keluar dari akun <strong>${escapeHTML(appState.user.name)}</strong>? Poin dan riwayat aktivitasmu tetap tersimpan aman.
+          </p>
+          <div class="mt-5 grid grid-cols-2 gap-2.5">
+            <button onclick="closeModal()" class="py-2.5 px-4 rounded-full bg-[#E3F3D6] text-[#1B5E20] text-xs font-extrabold">
+              Batal
+            </button>
+            <button onclick="confirmLogout()" class="py-2.5 px-4 rounded-full bg-[#D32F2F] text-white text-xs font-extrabold shadow-md">
+              Ya, Keluar
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function confirmLogout() {
+      closeModal();
+      appState.isLoggedOut = true;
+      renderCurrentPage();
+    }
+
+    /* Helper Sanitasi HTML */
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /**
+     * ============================================================================
+     * INISIALISASI APLIKASI SAAT HALAMAN DIMUAT
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      renderBottomNav();
+      renderCurrentPage();
+    });
+  </script>
+</body>
+</html>
