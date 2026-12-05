@@ -3,16 +3,254 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BinSmart - Kelola Sampah dengan Bijak</title>
+  <title>BinSmart - Aplikasi Pengelolaan Sampah Cerdas</title>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Plus Jakarta Sans & Nunito untuk kesan ramah & modern -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Leaflet JS & CSS untuk Peta Asli Interaktif (OpenStreetMap) -->
+
+  <!-- Google Fonts: Plus Jakarta Sans & Nunito -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet CSS & JS untuk Peta Asli Interaktif -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- Firebase SDK (Authentication & Cloud Firestore) untuk Login Google & Penyimpanan Data Real-Time -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      updateProfile,
+      signOut,
+      signInAnonymously,
+      signInWithCustomToken,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const defaultFirebaseConfig = {
+      apiKey: "AIzaSyDjXhgMirdSY41LGjItZohaiPYR-jsrd5E",
+      authDomain: "binsmart-app.firebaseapp.com",
+      projectId: "binsmart-app",
+      storageBucket: "binsmart-app.firebasestorage.app",
+      messagingSenderId: "461483752658",
+      appId: "1:461483752658:web:082d1a3b86c8bccccfc10b",
+      measurementId: "G-1ZJ91JQRG9"
+    };
+
+    const firebaseConfig = typeof __firebase_config !== 'undefined'
+      ? JSON.parse(__firebase_config)
+      : defaultFirebaseConfig;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'binsmart-app';
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+    let currentUser = null;
+    let unsubscribeProfile = null;
+
+    window.syncStateToCloud = async function () {
+      if (!currentUser || !window.appState) return;
+      try {
+        const userDocRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'main');
+        await setDoc(userDocRef, {
+          points: window.appState.points,
+          managedPercent: window.appState.managedPercent,
+          user: window.appState.user,
+          notifications: window.appState.notifications,
+          activities: window.appState.activities,
+          pickupSchedules: window.appState.pickupSchedules,
+          claimedTipIds: window.appState.ecoTips.filter(t => t.claimed).map(t => t.id),
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+      } catch (err) {
+        console.warn('Sinkronisasi cloud tertunda:', err);
+      }
+    };
+
+    window.firebaseLoginWithGoogle = async function () {
+      if (window.appState) {
+        window.appState.authLoading = true;
+        window.appState.authError = '';
+        if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+      }
+      try {
+        const result = await signInWithPopup(auth, googleProvider);
+        const gUser = result.user;
+        if (window.appState && gUser) {
+          window.appState.user.name = gUser.displayName || window.appState.user.name;
+          window.appState.user.email = gUser.email || window.appState.user.email;
+          if (gUser.photoURL && !window.appState.user.customAvatar) {
+            window.appState.user.customAvatar = gUser.photoURL;
+          }
+          window.appState.isLoggedOut = false;
+          window.appState.authLoading = false;
+          window.appState.currentTab = 'beranda';
+          if (typeof window.renderBottomNav === 'function') window.renderBottomNav();
+          if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+          if (typeof window.showToast === 'function') {
+            window.showToast(`Berhasil masuk sebagai ${window.appState.user.name}!`);
+          }
+        }
+      } catch (err) {
+        if (window.appState) {
+          window.appState.authLoading = false;
+          if (err && err.code === 'auth/popup-closed-by-user') {
+            window.appState.authError = 'Jendela login Google ditutup sebelum selesai.';
+          } else if (err && err.code === 'auth/unauthorized-domain') {
+            window.appState.authError = 'Domain ini belum didaftarkan di Firebase Console (Authentication → Settings → Authorized domains). Gunakan tombol Masuk Tamu / Demo di bawah sementara.';
+          } else {
+            window.appState.authError = err?.message || 'Gagal masuk dengan Google. Coba lagi atau gunakan akun demo.';
+          }
+          if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+        }
+      }
+    };
+
+    window.firebaseLoginWithEmail = async function (email, password, isRegister = false, fullName = '') {
+      if (window.appState) {
+        window.appState.authLoading = true;
+        window.appState.authError = '';
+        if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+      }
+      try {
+        let userCred;
+        if (isRegister) {
+          userCred = await createUserWithEmailAndPassword(auth, email, password);
+          if (fullName && userCred.user) {
+            await updateProfile(userCred.user, { displayName: fullName });
+          }
+        } else {
+          userCred = await signInWithEmailAndPassword(auth, email, password);
+        }
+        const u = userCred.user;
+        if (window.appState && u) {
+          window.appState.user.name = fullName || u.displayName || email.split('@')[0];
+          window.appState.user.email = u.email || email;
+          window.appState.isLoggedOut = false;
+          window.appState.authLoading = false;
+          window.appState.currentTab = 'beranda';
+          if (typeof window.renderBottomNav === 'function') window.renderBottomNav();
+          if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+          if (typeof window.showToast === 'function') {
+            window.showToast(`Selamat datang, ${window.appState.user.name}!`);
+          }
+        }
+      } catch (err) {
+        if (window.appState) {
+          window.appState.authLoading = false;
+          if (err?.code === 'auth/operation-not-allowed') {
+            window.appState.authError = 'Login Email/Password belum diaktifkan di Firebase Console. Silakan klik Masuk dengan Google atau Mode Tamu.';
+          } else if (err?.code === 'auth/invalid-credential' || err?.code === 'auth/wrong-password' || err?.code === 'auth/user-not-found') {
+            window.appState.authError = 'Email atau kata sandi tidak sesuai. Jika baru pertama kali, pilih tab Daftar.';
+          } else {
+            window.appState.authError = err?.message || 'Gagal memproses akun.';
+          }
+          if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+        }
+      }
+    };
+
+    window.firebaseLoginAsGuest = async function () {
+      if (window.appState) {
+        window.appState.authLoading = true;
+        window.appState.authError = '';
+        if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+      }
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (_) {}
+
+      if (window.appState) {
+        window.appState.isLoggedOut = false;
+        window.appState.authLoading = false;
+        window.appState.currentTab = 'beranda';
+        if (typeof window.renderBottomNav === 'function') window.renderBottomNav();
+        if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+        if (typeof window.showToast === 'function') {
+          window.showToast(`Masuk sebagai ${window.appState.user.name}`);
+        }
+      }
+    };
+
+    window.firebaseLogoutUser = async function () {
+      try {
+        if (unsubscribeProfile) {
+          unsubscribeProfile();
+          unsubscribeProfile = null;
+        }
+        await signOut(auth);
+      } catch (_) {}
+      currentUser = null;
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!user) return;
+      currentUser = user;
+
+      if (window.appState && !user.isAnonymous) {
+        if (user.displayName) window.appState.user.name = user.displayName;
+        if (user.email) window.appState.user.email = user.email;
+        if (user.photoURL && !window.appState.user.customAvatar) {
+          window.appState.user.customAvatar = user.photoURL;
+        }
+        window.appState.isLoggedOut = false;
+        if (typeof window.renderBottomNav === 'function') window.renderBottomNav();
+        if (typeof window.renderCurrentPage === 'function') window.renderCurrentPage();
+      }
+
+      const userDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'main');
+      if (unsubscribeProfile) unsubscribeProfile();
+
+      unsubscribeProfile = onSnapshot(
+        userDocRef,
+        (snap) => {
+          if (snap.exists() && window.appState) {
+            const data = snap.data();
+            if (typeof data.points === 'number') window.appState.points = data.points;
+            if (typeof data.managedPercent === 'number') window.appState.managedPercent = data.managedPercent;
+            if (data.user) {
+              window.appState.user = {
+                ...window.appState.user,
+                ...data.user,
+                name: user.displayName || data.user.name || window.appState.user.name,
+                email: user.email || data.user.email || window.appState.user.email
+              };
+            }
+            if (data.notifications) window.appState.notifications = { ...window.appState.notifications, ...data.notifications };
+            if (Array.isArray(data.activities)) window.appState.activities = data.activities;
+            if (Array.isArray(data.pickupSchedules)) window.appState.pickupSchedules = data.pickupSchedules;
+            if (Array.isArray(data.claimedTipIds)) {
+              window.appState.ecoTips.forEach(tip => {
+                tip.claimed = data.claimedTipIds.includes(tip.id);
+              });
+            }
+            if (typeof window.renderCurrentPage === 'function') {
+              window.renderCurrentPage();
+            }
+          } else {
+            window.syncStateToCloud();
+          }
+        },
+        (error) => {
+          console.warn('Listener Firestore error:', error);
+        }
+      );
+    });
+  </script>
   
   <style>
     :root {
@@ -250,9 +488,12 @@
      * STATE APLIKASI BINSMART (Terintegrasi Real-Time)
      * ============================================================================
      */
-    const appState = {
+    const appState = window.appState = {
       currentTab: 'beranda', // 'beranda' | 'riwayat' | 'profil'
-      isLoggedOut: false,
+      isLoggedOut: true,     // Tampilkan halaman Login terlebih dahulu saat aplikasi dibuka
+      authMode: 'login',     // 'login' | 'register'
+      authLoading: false,
+      authError: '',
       points: 0,             // Poin awal direset menjadi: 0 Poin
       managedPercent: 0,     // Sampah Terkelola awal: 0%
       user: {
@@ -1277,22 +1518,145 @@
     }
 
     /* ============================================================================
-       TAMPILAN KELUAR AKUN (LOGIN KEMBALI)
+       HALAMAN LOGIN & DAFTAR AKUN (GOOGLE SIGN-IN + EMAIL + MODE TAMU)
        ============================================================================ */
+    function setAuthMode(mode) {
+      appState.authMode = mode;
+      appState.authError = '';
+      renderCurrentPage();
+    }
+
+    function handleEmailAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email')?.value.trim() || '';
+      const password = document.getElementById('login-password')?.value || '';
+      const fullName = document.getElementById('login-fullname')?.value.trim() || '';
+
+      if (!email || !password) {
+        appState.authError = 'Mohon isi email dan kata sandi terlebih dahulu.';
+        renderCurrentPage();
+        return;
+      }
+
+      if (window.firebaseLoginWithEmail) {
+        window.firebaseLoginWithEmail(email, password, appState.authMode === 'register', fullName);
+      } else {
+        loginBack();
+      }
+    }
+
     function renderLoggedOutScreen() {
+      const isRegister = appState.authMode === 'register';
+      const loading = appState.authLoading;
+
       return `
-        <div class="page-view min-h-full flex flex-col items-center justify-center px-6 py-12 text-center">
-          ${SVGAssets.logoBinSmart()}
-          <div class="mt-6">
-            ${SVGAssets.earthGlobe('w-32 h-32 mx-auto')}
+        <div class="page-view relative min-h-full flex flex-col justify-between overflow-hidden">
+          <!-- Dekorasi Daun Sudut Atas -->
+          <svg viewBox="0 0 110 120" class="w-24 h-28 absolute top-0 left-0 pointer-events-none opacity-85">
+            <path d="M0 0 Q38 18 45 55 Q20 48 0 20 Z" fill="#689F38"/>
+            <path d="M0 24 Q28 45 22 82 Q6 68 0 42 Z" fill="#8BC34A"/>
+          </svg>
+          <svg viewBox="0 0 110 120" class="w-24 h-28 absolute top-0 right-0 pointer-events-none opacity-80 scale-x-[-1]">
+            <path d="M0 0 Q38 18 45 55 Q20 48 0 20 Z" fill="#7CB342"/>
+          </svg>
+
+          <!-- Header Logo & Ilustrasi Bumi -->
+          <div class="pt-7 px-6 text-center relative z-10">
+            <div class="inline-flex flex-col items-center">
+              ${SVGAssets.logoBinSmart()}
+            </div>
+
+            <div class="mt-2 relative flex items-center justify-center">
+              ${SVGAssets.earthGlobe('w-24 h-24 mx-auto animate-float')}
+            </div>
+
+            <h1 class="text-2xl font-black text-[#123615] mt-2 tracking-tight">
+              ${isRegister ? 'Gabung Sahabat Bumi' : 'Selamat Datang!'}
+            </h1>
+            <p class="text-xs font-semibold text-[#47664A] mt-1 max-w-[280px] mx-auto leading-relaxed">
+              Masuk untuk menyimpan poin daur ulang, riwayat setoran, dan jadwal penjemputan secara otomatis.
+            </p>
           </div>
-          <h2 class="text-2xl font-black text-[#143D18] mt-5">Sampai Jumpa Lagi!</h2>
-          <p class="text-sm text-[#436146] mt-2 leading-relaxed">
-            Terima kasih telah berkontribusi menjaga bumi bersama <strong>BinSmart</strong>. Masuk kembali untuk melanjutkan aksi hijau kamu.
-          </p>
-          <button onclick="loginBack()" class="mt-6 w-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] hover:from-[#1B5E20] hover:to-[#388E3C] text-white font-extrabold py-3.5 px-6 rounded-full shadow-lg active:scale-95 transition">
-            Masuk Kembali sebagai ${escapeHTML(appState.user.name)}
-          </button>
+
+          <!-- Kartu Form Login -->
+          <div class="px-5 mt-4 relative z-10">
+            <div class="bg-white/95 backdrop-blur-sm rounded-[28px] p-5 shadow-[0_10px_28px_rgba(46,125,50,0.12)] border-2 border-[#C5E8A8]">
+              <!-- Tombol Utama: Masuk dengan Google -->
+              <button type="button" onclick="window.firebaseLoginWithGoogle && window.firebaseLoginWithGoogle()" ${loading ? 'disabled' : ''}
+                class="w-full py-3 px-4 rounded-2xl bg-white hover:bg-[#F4FBF0] border-2 border-[#AEDB88] shadow-sm flex items-center justify-center gap-3 transition active:scale-[0.98] disabled:opacity-60">
+                <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0">
+                  <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z"/>
+                  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.7z"/>
+                  <path fill="#FBBC05" d="M5.3 14.8c-.2-.8-.4-1.6-.4-2.5s.2-1.7.4-2.5L1.6 7C.6 9 0 11.2 0 13.5s.6 4.5 1.6 6.5l3.7-2.8z"/>
+                  <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.1 0-5.8-2.1-6.7-5l-3.7 2.8C3.5 21.1 7.4 24 12 24z"/>
+                </svg>
+                <span class="text-xs font-extrabold text-[#163619]">
+                  ${loading ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
+                </span>
+              </button>
+
+              <!-- Pemisah -->
+              <div class="flex items-center gap-2.5 my-3.5">
+                <div class="h-[1px] flex-1 bg-[#DCECCF]"></div>
+                <span class="text-[10px] font-extrabold text-[#6A856D] uppercase tracking-wider">atau gunakan email</span>
+                <div class="h-[1px] flex-1 bg-[#DCECCF]"></div>
+              </div>
+
+              <!-- Tab Masuk / Daftar -->
+              <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#EEF8E6] mb-3">
+                <button type="button" onclick="setAuthMode('login')"
+                  class="py-1.5 rounded-lg text-xs font-extrabold transition ${!isRegister ? 'bg-[#2E7D32] text-white shadow-sm' : 'text-[#2E5932]'}">
+                  Masuk
+                </button>
+                <button type="button" onclick="setAuthMode('register')"
+                  class="py-1.5 rounded-lg text-xs font-extrabold transition ${isRegister ? 'bg-[#2E7D32] text-white shadow-sm' : 'text-[#2E5932]'}">
+                  Daftar Baru
+                </button>
+              </div>
+
+              ${appState.authError ? `
+                <div class="mb-3 p-2.5 rounded-xl bg-[#FFEBEE] border border-[#EF9A9A] text-[11px] font-bold text-[#B71C1C] leading-snug">
+                  ⚠️ ${escapeHTML(appState.authError)}
+                </div>
+              ` : ''}
+
+              <!-- Form Email & Kata Sandi -->
+              <form onsubmit="handleEmailAuthSubmit(event)" class="space-y-2.5">
+                ${isRegister ? `
+                  <div>
+                    <input id="login-fullname" type="text" required placeholder="Nama Lengkap (cth: Sahabat Bumi)"
+                      class="w-full px-3.5 py-2.5 rounded-xl bg-[#F7FCF3] border border-[#C5E8A8] focus:border-[#2E7D32] focus:outline-none text-xs font-bold text-[#143617]" />
+                  </div>
+                ` : ''}
+                <div>
+                  <input id="login-email" type="email" required placeholder="Alamat Email"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#F7FCF3] border border-[#C5E8A8] focus:border-[#2E7D32] focus:outline-none text-xs font-bold text-[#143617]" />
+                </div>
+                <div>
+                  <input id="login-password" type="password" required minlength="6" placeholder="Kata Sandi (min. 6 karakter)"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-[#F7FCF3] border border-[#C5E8A8] focus:border-[#2E7D32] focus:outline-none text-xs font-bold text-[#143617]" />
+                </div>
+                <button type="submit" ${loading ? 'disabled' : ''}
+                  class="w-full py-3 px-4 rounded-full bg-gradient-to-r from-[#2E7D32] to-[#4CAF50] hover:from-[#1B5E20] hover:to-[#388E3C] text-white text-xs font-extrabold shadow-md active:scale-95 transition disabled:opacity-60">
+                  ${loading ? 'Memproses...' : (isRegister ? 'Daftar & Mulai Kelola Sampah' : 'Masuk ke BinSmart')}
+                </button>
+              </form>
+
+              <!-- Opsi Masuk Cepat / Tamu -->
+              <button type="button" onclick="window.firebaseLoginAsGuest ? window.firebaseLoginAsGuest() : loginBack()"
+                class="mt-3 w-full py-2 text-center text-[11px] font-extrabold text-[#2E7D32] hover:underline">
+                Lanjutkan sebagai Tamu (${escapeHTML(appState.user.name)}) →
+              </button>
+            </div>
+          </div>
+
+          <!-- Dekorasi Rumput Bawah -->
+          <div class="w-full h-12 mt-4 pointer-events-none overflow-hidden">
+            <svg viewBox="0 0 420 60" preserveAspectRatio="none" class="w-full h-full">
+              <path d="M0 60 L0 32 Q45 10 90 35 Q140 12 190 36 Q245 10 300 35 Q360 12 420 32 L420 60 Z" fill="#9CCC65" opacity="0.7"/>
+              <path d="M0 60 L0 42 Q65 18 130 44 Q210 18 290 44 Q355 20 420 40 L420 60 Z" fill="#7CB342" opacity="0.85"/>
+            </svg>
+          </div>
         </div>
       `;
     }
@@ -2064,6 +2428,7 @@ Aturan Penilaian & Rekomendasi:
 
       closeModal();
       renderCurrentPage();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast(`Berhasil setor ${res.wasteName} (${res.wasteGroup || 'Terpilah'})! +${res.points} Poin.`);
     }
 
@@ -2518,12 +2883,14 @@ Aturan Penilaian & Rekomendasi:
       appState.pickupSchedules.sort((a, b) => a.isoDate.localeCompare(b.isoDate));
 
       document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast(`Jadwal ${badge} berhasil ditambahkan pada ${info.shortDate}!`);
     }
 
     function deletePickupSchedule(id) {
       appState.pickupSchedules = appState.pickupSchedules.filter(s => s.id !== id);
       document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast('Jadwal penjemputan dihapus');
     }
 
@@ -2726,6 +3093,7 @@ Aturan Penilaian & Rekomendasi:
       if (!sch) return;
       sch.confirmed = !sch.confirmed;
       document.getElementById('modal-box').innerHTML = buildKalenderModalHTML();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast(sch.confirmed
         ? `Pengingat jadwal ${sch.day} (${sch.date}) diaktifkan!`
         : `Pengingat jadwal ${sch.day} dinonaktifkan.`);
@@ -2811,6 +3179,7 @@ Aturan Penilaian & Rekomendasi:
 
       document.getElementById('modal-box').innerHTML = buildRewardModalHTML();
       renderCurrentPage();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast(`Selamat! Berhasil menukarkan ${reward.title} (-${reward.cost} Poin).`);
     }
 
@@ -2871,6 +3240,7 @@ Aturan Penilaian & Rekomendasi:
 
       document.getElementById('modal-box').innerHTML = buildTipsModalHTML();
       renderCurrentPage();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast(`Hebat! Kamu mendapatkan +${tip.points} Poin dari Tips Lingkungan!`);
     }
 
@@ -2987,6 +3357,7 @@ Aturan Penilaian & Rekomendasi:
 
       closeModal();
       renderCurrentPage();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast('Profil akun berhasil diperbarui!');
     }
 
@@ -3012,6 +3383,7 @@ Aturan Penilaian & Rekomendasi:
           appState.user.customAvatar = canvas.toDataURL('image/jpeg', 0.88);
           document.getElementById('modal-box').innerHTML = buildAccountModalHTML();
           renderCurrentPage();
+          if (window.syncStateToCloud) window.syncStateToCloud();
           showToast('Foto profil berhasil diperbarui!');
         };
         img.src = e.target.result;
@@ -3023,12 +3395,46 @@ Aturan Penilaian & Rekomendasi:
       appState.user.customAvatar = '';
       document.getElementById('modal-box').innerHTML = buildAccountModalHTML();
       renderCurrentPage();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast('Foto profil dikembalikan ke avatar default');
+    }
+
+    function buildNotifModalHTML() {
+      const items = [
+        { key: 'pickupReminder', title: 'Pengingat Jadwal Angkut', desc: 'Notifikasi sebelum petugas menjemput sampah terpilah.' },
+        { key: 'dailyTips', title: 'Tips Lingkungan Harian', desc: 'Saran ramah lingkungan & peluang bonus poin harian.' },
+        { key: 'rewardPromo', title: 'Promo Tukar Poin Reward', desc: 'Info penawaran khusus katalog hadiah BinSmart.' }
+      ];
+
+      return `
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-black text-[#144719]">Pengaturan Notifikasi</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-[#E3F3D6] text-[#1B5E20] font-bold flex items-center justify-center">✕</button>
+        </div>
+        <div class="space-y-2.5">
+          ${items.map(item => {
+            const active = appState.notifications[item.key];
+            return `
+              <div class="bg-white rounded-2xl p-3.5 border border-[#CFE8BD] flex items-center justify-between gap-3">
+                <div>
+                  <h4 class="text-xs font-extrabold text-[#153618]">${item.title}</h4>
+                  <p class="text-[11px] text-[#526B55] mt-0.5">${item.desc}</p>
+                </div>
+                <button type="button" onclick="toggleNotif('${item.key}')"
+                  class="w-12 h-7 rounded-full p-1 transition ${active ? 'bg-[#2E7D32]' : 'bg-gray-300'} shrink-0">
+                  <div class="w-5 h-5 rounded-full bg-white shadow transform transition ${active ? 'translate-x-5' : 'translate-x-0'}"></div>
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     function toggleNotif(key) {
       appState.notifications[key] = !appState.notifications[key];
       document.getElementById('modal-box').innerHTML = buildNotifModalHTML();
+      if (window.syncStateToCloud) window.syncStateToCloud();
       showToast('Preferensi notifikasi disimpan');
     }
 
@@ -3090,8 +3496,13 @@ Aturan Penilaian & Rekomendasi:
 
     function confirmLogout() {
       closeModal();
+      if (window.firebaseLogoutUser) {
+        window.firebaseLogoutUser();
+      }
       appState.isLoggedOut = true;
+      appState.authError = '';
       renderCurrentPage();
+      showToast('Kamu telah keluar dari akun');
     }
 
     /* Helper Sanitasi HTML */
